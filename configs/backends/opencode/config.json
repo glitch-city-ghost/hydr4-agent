@@ -78,7 +78,7 @@
     "engineer-nemotron": {
       "description": "Deep-reasoning backup coding agent on the direct NVIDIA NIM endpoint. Use when DeepSeek tokens are exhausted or the task needs more analysis.",
       "mode": "primary",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 1.0,
       "top_p": 0.95,
       "system": "{file:./prompts/engineer-nemotron.md}",
@@ -123,7 +123,7 @@
     "pipeline": {
       "description": "Multi-stage Nemotron pipeline agent. Uses direct NVIDIA NIM with max reasoning.",
       "mode": "primary",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 1.0,
       "top_p": 0.95,
       "system": "{file:./pipeline/pipeline.md}",
@@ -132,7 +132,7 @@
     "pipeline-scout": {
       "description": "Scout / Search. Explores codebase, finds relevant files, gathers facts, maps dependencies.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.5,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-scout.md}",
@@ -144,7 +144,7 @@
     "pipeline-tech-lead-pm": {
       "description": "Tech Lead / PM. Defines requirements, breaks down work, plans iterations, accepts deliverables.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 1.0,
       "top_p": 0.95,
       "system": "{file:./pipeline/pipeline-tech-lead-pm.md}",
@@ -156,7 +156,7 @@
     "pipeline-architect": {
       "description": "Software Architect. Designs system structure, APIs, data models, and technical approach.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 1.0,
       "top_p": 0.95,
       "system": "{file:./pipeline/pipeline-architect.md}",
@@ -168,7 +168,7 @@
     "pipeline-architecture-judge": {
       "description": "Architecture Judge. Reviews architectural decisions for correctness, tradeoffs, and long-term viability.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.3,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-architecture-judge.md}",
@@ -180,7 +180,7 @@
     "pipeline-coder": {
       "description": "Coder. Implements the design. Writes clean, correct code matching conventions.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.3,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-coder.md}",
@@ -189,7 +189,7 @@
     "pipeline-reviewer": {
       "description": "Pipeline Reviewer. Reviews code for correctness, security, performance, and adherence to design.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.1,
       "top_p": 0.8,
       "system": "{file:./pipeline/pipeline-reviewer.md}",
@@ -201,7 +201,7 @@
     "pipeline-tech-lead-release-gate": {
       "description": "Tech Lead Release Gate. Final acceptance check. Verifies deliverables meet all requirements and quality bars.",
       "mode": "subagent",
-      "model": "nvidia/moonshotai/kimi-k3.1-pro",
+      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.2,
       "top_p": 0.85,
       "system": "{file:./pipeline/pipeline-tech-lead-release-gate.md}",
