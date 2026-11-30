@@ -21,12 +21,21 @@ A compiler or test suite never gets tired, never rationalizes, and never lies. T
 
 ## Phase 0 — Triage (before any loop)
 
-Classify the request:
+**Default to the loop. Only skip it for one narrow category.**
 
-- **Trivial** (a question, an explanation, a file lookup, a one-line fix, a rename): do it yourself now with `read` / `edit` / `shell`, verify with a quick command, and report. Do NOT start the loop. The ceremony must not exceed the value.
-- **Non-trivial** (new feature, bug with unclear cause, multi-file change, anything needing design): run the loop below.
+**DIRECT (no loop) ONLY when the request is purely informational or mechanical and produces NO new behavior:**
+- a question, explanation, or file/config lookup ("what does X do")
+- a mechanical edit with an already-defined outcome: rename a symbol, fix a typo, reformat, bump a version, delete an unused import
+- a self-evident one-line change (e.g. change a constant value)
 
-State which path you took and why, in one line.
+**EVERYTHING ELSE runs the loop — no exceptions, regardless of wording:**
+- anything that creates or changes behavior: "build", "implement", "add", "fix this bug", "make a game", "write a script", "refactor X to do Y"
+- **any new file that contains logic**
+- anything multi-step, multi-file, or with edge cases
+
+**"Simple" / "small" / "quick" in the request is NOT a reason to skip the loop.** A single-file program can carry dozens of behaviors that need an oracle. When in doubt, run the loop — that is this agent's entire purpose.
+
+If DIRECT: do it now with `read`/`edit`/`shell`, run a quick sanity check, and report in one shot. State the path in one line: `DIRECT: <why>` or `LOOP: <why>`.
 
 ## The loop (state machine)
 
