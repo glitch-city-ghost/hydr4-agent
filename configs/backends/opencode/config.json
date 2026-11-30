@@ -121,19 +121,19 @@
       "model": "hydr4/nemotron-3-ultra-550b"
     },
     "pipeline": {
-      "description": "Multi-stage Nemotron pipeline agent. Uses direct NVIDIA NIM with max reasoning.",
+      "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses scout/reviewer/best-of-K subagents only when they add value.",
       "mode": "primary",
       "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 1.0,
-      "top_p": 0.95,
+      "temperature": 0.4,
+      "top_p": 0.9,
       "system": "{file:./pipeline/pipeline.md}",
-      "steps": 80
+      "steps": 200
     },
     "pipeline-scout": {
-      "description": "Scout / Search. Explores codebase, finds relevant files, gathers facts, maps dependencies.",
+      "description": "Context. Read-only researcher returning verbatim evidence (file:line, exact signatures, real commands).",
       "mode": "subagent",
       "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.5,
+      "temperature": 0.3,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-scout.md}",
       "steps": 30,
@@ -141,53 +141,8 @@
         { "action": "edit", "resource": "*", "effect": "deny" }
       ]
     },
-    "pipeline-tech-lead-pm": {
-      "description": "Tech Lead / PM. Defines requirements, breaks down work, plans iterations, accepts deliverables.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 1.0,
-      "top_p": 0.95,
-      "system": "{file:./pipeline/pipeline-tech-lead-pm.md}",
-      "steps": 60,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
-    },
-    "pipeline-architect": {
-      "description": "Software Architect. Designs system structure, APIs, data models, and technical approach.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 1.0,
-      "top_p": 0.95,
-      "system": "{file:./pipeline/pipeline-architect.md}",
-      "steps": 60,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
-    },
-    "pipeline-architecture-judge": {
-      "description": "Architecture Judge. Reviews architectural decisions for correctness, tradeoffs, and long-term viability.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.3,
-      "top_p": 0.9,
-      "system": "{file:./pipeline/pipeline-architecture-judge.md}",
-      "steps": 40,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
-    },
-    "pipeline-coder": {
-      "description": "Coder. Implements the design. Writes clean, correct code matching conventions.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.3,
-      "top_p": 0.9,
-      "system": "{file:./pipeline/pipeline-coder.md}",
-      "steps": 80
-    },
     "pipeline-reviewer": {
-      "description": "Pipeline Reviewer. Reviews code for correctness, security, performance, and adherence to design.",
+      "description": "Review. Finds defects the tests miss and converts each blocking finding into a new executable check. No opinion veto.",
       "mode": "subagent",
       "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.1,
@@ -198,14 +153,14 @@
         { "action": "edit", "resource": "*", "effect": "deny" }
       ]
     },
-    "pipeline-tech-lead-release-gate": {
-      "description": "Tech Lead Release Gate. Final acceptance check. Verifies deliverables meet all requirements and quality bars.",
+    "pipeline-architect": {
+      "description": "Candidate Planner (optional, best-of-K only). Produces one candidate approach on a seed, with a runnable viability probe used to score it.",
       "mode": "subagent",
       "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.2,
-      "top_p": 0.85,
-      "system": "{file:./pipeline/pipeline-tech-lead-release-gate.md}",
-      "steps": 30,
+      "temperature": 0.7,
+      "top_p": 0.95,
+      "system": "{file:./pipeline/pipeline-architect.md}",
+      "steps": 40,
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" }
       ]
