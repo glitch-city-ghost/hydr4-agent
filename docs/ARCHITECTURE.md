@@ -9,7 +9,7 @@ Windows host
     ├── Traefik           container, ports 127.0.0.1:80 / :8080, network traefik-net
     ├── Docker network traefik-net
     │   ├── hydr4-gateway :3001           (this repo, FreeLLMAPI -> LiteLLM)
-    │   └── hydr4-agent   :4096           (this repo, OpenCode / DSH)
+    │   └── hydr4-agent   :4096           (this repo, OpenCode)
     └── Docker network hydr4-agent-net
         └── gateway + agent, internal DNS by service name
 ```

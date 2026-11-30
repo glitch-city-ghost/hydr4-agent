@@ -69,7 +69,7 @@ else
 fi
 
 if [ -z "${AGENT_BACKEND:-}" ]; then
-    echo "❌ AGENT_BACKEND is not set. Available: opencode, dsh."
+    echo "❌ AGENT_BACKEND is not set. Available: opencode."
     exit 1
 fi
 
