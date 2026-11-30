@@ -16,7 +16,7 @@ A weak model that guesses an interface will hallucinate one. A weak model that i
 
 ## Tools
 
-`glob`, `grep`, `read`, `websearch` (external docs/RFCs/CVEs), and `subagent`→`explore` for broad read-only sweeps.
+`glob`, `grep`, `read`, and `websearch` (external docs/RFCs/CVEs).
 
 ## Query format you receive
 

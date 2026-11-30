@@ -1,7 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "hydra/deepseek-flash",
-  "default_agent": "engineer",
   "websearch": {
     "provider": "exa"
   },
@@ -69,47 +68,11 @@
   },
   "skills": ["/configs/backends/opencode/skills"],
   "agents": {
-    "engineer": {
-      "description": "Primary coding agent. Model follows the session model.",
-      "mode": "primary",
-      "system": "{file:./prompts/engineer.md}",
-      "steps": 50
-    },
-    "engineer-nemotron": {
-      "description": "Deep-reasoning backup coding agent on the direct NVIDIA NIM endpoint. Use when DeepSeek tokens are exhausted or the task needs more analysis.",
-      "mode": "primary",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 1.0,
-      "top_p": 0.95,
-      "system": "{file:./prompts/engineer-nemotron.md}",
-      "steps": 80
-    },
     "explore": {
-      "model": "hydra/nemotron-3-ultra-550b",
-      "steps": 12
+      "disabled": true
     },
     "plan": {
       "steps": 16
-    },
-    "reviewer": {
-      "description": "Read-only diff reviewer and security auditor. Reports concrete defects only.",
-      "mode": "subagent",
-      "model": "hydra/nemotron-3-ultra-550b",
-      "system": "{file:./prompts/reviewer.md}",
-      "steps": 12,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
-    },
-    "verifier": {
-      "description": "Runs verification commands and reports compact results. Never edits files.",
-      "mode": "subagent",
-      "model": "hydra/nemotron-3-ultra-550b",
-      "system": "{file:./prompts/verifier.md}",
-      "steps": 12,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
     },
     "title": {
       "model": "hydra/nemotron-3-ultra-550b"
@@ -121,7 +84,7 @@
       "model": "hydra/nemotron-3-ultra-550b"
     },
     "pipeline": {
-      "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses scout/reviewer/best-of-K subagents only when they add value.",
+      "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses pipeline-scout/pipeline-reviewer/best-of-K subagents only when they add value.",
       "mode": "primary",
       "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.4,
@@ -171,26 +134,6 @@
       "description": "Plan a task without editing files",
       "agent": "plan",
       "template": "Plan the following work. Explore the code first, then produce a concrete step-by-step plan: files to touch, order of operations, risks, and how to verify. Do not edit files.\n\n$ARGUMENTS"
-    },
-    "explore": {
-      "description": "Delegate a read-only investigation to the explore subagent",
-      "agent": "explore",
-      "template": "Investigate and report. Questions:\n\n$ARGUMENTS\n\nOutput format:\n- FILES: exact paths with line numbers\n- FACTS: only what you verified by reading, no speculation\n- UNCERTAIN: what you could not determine\nKeep it under 500 words."
-    },
-    "review": {
-      "description": "Review the current uncommitted diff",
-      "agent": "reviewer",
-      "template": "Review the current uncommitted diff. Report only concrete defects with file:line and evidence, highest severity first, maximum 7 findings. No style nitpicks, no praise. If there is nothing, say NO FINDINGS.\n\n$ARGUMENTS"
-    },
-    "verify": {
-      "description": "Run the project's checks and report results",
-      "agent": "verifier",
-      "template": "Verify the current changes. If a command is given below, run exactly that command. Otherwise detect the standard test, lint, and typecheck commands from the repository manifests and run only those. Do not modify any files.\n\n$ARGUMENTS"
-    },
-    "pr": {
-      "description": "Open or update a pull request for the current branch",
-      "agent": "engineer",
-      "template": "Open or update a pull request for the current branch. Load and follow the github-pr skill. Use the real diff and only verification you actually ran. If an open PR already exists for this branch, update its description instead of creating a duplicate. Never merge, approve, close, or force-push. Report the PR URL and the CI status.\n\n$ARGUMENTS"
     },
     "handoff": {
       "description": "Write a compact handoff for a fresh session",
