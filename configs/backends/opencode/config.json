@@ -121,28 +121,13 @@
       "model": "hydr4/nemotron-3-ultra-550b"
     },
     "pipeline": {
-      "description": "Generate→verify pipeline orchestrator. Runs an executable-check loop around a real oracle; triages trivial tasks; uses best-of-K only for ambiguous design.",
+      "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses scout/reviewer/best-of-K subagents only when they add value.",
       "mode": "primary",
       "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.4,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline.md}",
-      "steps": 120,
-      "permissions": [
-        { "action": "write", "resource": "*", "effect": "deny" }
-      ]
-    },
-    "pipeline-tech-lead-pm": {
-      "description": "Specify. Turns a request into a spec whose centerpiece is an executable oracle: runnable checks + ordered build units.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.3,
-      "top_p": 0.9,
-      "system": "{file:./pipeline/pipeline-tech-lead-pm.md}",
-      "steps": 50,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
+      "steps": 200
     },
     "pipeline-scout": {
       "description": "Context. Read-only researcher returning verbatim evidence (file:line, exact signatures, real commands).",
@@ -152,27 +137,6 @@
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-scout.md}",
       "steps": 30,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
-    },
-    "pipeline-coder": {
-      "description": "Build. Implements one unit of the spec and writes the tests that encode its checks. Never self-certifies.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.3,
-      "top_p": 0.9,
-      "system": "{file:./pipeline/pipeline-coder.md}",
-      "steps": 80
-    },
-    "pipeline-verifier": {
-      "description": "Verify. The oracle: runs exactly the given check commands and reports raw pass/fail. Never edits or interprets.",
-      "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 0.1,
-      "top_p": 0.8,
-      "system": "{file:./pipeline/pipeline-verifier.md}",
-      "steps": 20,
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" }
       ]
