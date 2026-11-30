@@ -1,6 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "deepseek/deepseek-flash",
+  "model": "hydra/deepseek-flash",
   "default_agent": "engineer",
   "websearch": {
     "provider": "exa"
@@ -85,7 +85,7 @@
       "steps": 80
     },
     "explore": {
-      "model": "hydr4/nemotron-3-ultra-550b",
+      "model": "hydra/nemotron-3-ultra-550b",
       "steps": 12
     },
     "plan": {
@@ -94,7 +94,7 @@
     "reviewer": {
       "description": "Read-only diff reviewer and security auditor. Reports concrete defects only.",
       "mode": "subagent",
-      "model": "hydr4/nemotron-3-ultra-550b",
+      "model": "hydra/nemotron-3-ultra-550b",
       "system": "{file:./prompts/reviewer.md}",
       "steps": 12,
       "permissions": [
@@ -104,7 +104,7 @@
     "verifier": {
       "description": "Runs verification commands and reports compact results. Never edits files.",
       "mode": "subagent",
-      "model": "hydr4/nemotron-3-ultra-550b",
+      "model": "hydra/nemotron-3-ultra-550b",
       "system": "{file:./prompts/verifier.md}",
       "steps": 12,
       "permissions": [
@@ -112,13 +112,13 @@
       ]
     },
     "title": {
-      "model": "hydr4/nemotron-3-ultra-550b"
+      "model": "hydra/nemotron-3-ultra-550b"
     },
     "summary": {
-      "model": "hydr4/nemotron-3-ultra-550b"
+      "model": "hydra/nemotron-3-ultra-550b"
     },
     "compaction": {
-      "model": "hydr4/nemotron-3-ultra-550b"
+      "model": "hydra/nemotron-3-ultra-550b"
     },
     "pipeline": {
       "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses scout/reviewer/best-of-K subagents only when they add value.",
@@ -198,7 +198,7 @@
     }
   },
   "providers": {
-    "hydr4": {
+    "hydra": {
       "name": "Hydra Gateway",
       "env": ["HYDRA_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
@@ -220,29 +220,28 @@
             "context": 1000000,
             "output": 32768
           }
-        }
-      }
-    },
-    "deepseek": {
-      "env": ["HYDRA_API_KEY"],
-      "settings": {
-        "baseURL": "http://gateway:3001/v1",
-        "apiKey": "{env:HYDRA_API_KEY}",
-        "timeout": 2400000,
-        "headerTimeout": 2400000,
-        "chunkTimeout": 2400000
-      },
-      "models": {
+        },
         "deepseek-flash": {
           "name": "DeepSeek V4.1 Flash",
+          "compatibility": {
+            "reasoningField": "reasoning_content",
+            "requireReasoning": true,
+            "maxTokensField": "max_tokens"
+          },
           "capabilities": {
             "tools": true,
-            "input": ["text"],
-            "output": ["text"]
+            "input": ["text", "image"],
+            "output": ["text"],
+            "temperature": true,
+            "reasoning": {
+              "supported": true,
+              "toggle": true,
+              "effort": ["low", "high", "max"]
+            }
           },
           "limit": {
             "context": 1048576,
-            "output": 32768
+            "output": 393216
           }
         }
       }
