@@ -74,19 +74,9 @@
     "plan": {
       "steps": 16
     },
-    "title": {
-      "model": "hydra/nemotron-3-ultra-550b"
-    },
-    "summary": {
-      "model": "hydra/nemotron-3-ultra-550b"
-    },
-    "compaction": {
-      "model": "hydra/nemotron-3-ultra-550b"
-    },
     "pipeline": {
       "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses pipeline-scout/pipeline-reviewer/best-of-K subagents only when they add value.",
       "mode": "primary",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.4,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline.md}",
@@ -95,7 +85,6 @@
     "pipeline-scout": {
       "description": "Context. Read-only researcher returning verbatim evidence (file:line, exact signatures, real commands).",
       "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.3,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-scout.md}",
@@ -107,7 +96,6 @@
     "pipeline-reviewer": {
       "description": "Review. Finds defects the tests miss and converts each blocking finding into a new executable check. No opinion veto.",
       "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.1,
       "top_p": 0.8,
       "system": "{file:./pipeline/pipeline-reviewer.md}",
@@ -119,7 +107,6 @@
     "pipeline-architect": {
       "description": "Candidate Planner (optional, best-of-K only). Produces one candidate approach on a seed, with a runnable viability probe used to score it.",
       "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.7,
       "top_p": 0.95,
       "system": "{file:./pipeline/pipeline-architect.md}",
