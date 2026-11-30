@@ -72,7 +72,13 @@
       "disabled": true
     },
     "plan": {
-      "steps": 16
+      "disabled": true
+    },
+    "build": {
+      "disabled": true
+    },
+    "general": {
+      "disabled": true
     },
     "pipeline": {
       "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses pipeline-scout/pipeline-reviewer/best-of-K subagents only when they add value.",
@@ -117,11 +123,6 @@
     }
   },
   "commands": {
-    "plan": {
-      "description": "Plan a task without editing files",
-      "agent": "plan",
-      "template": "Plan the following work. Explore the code first, then produce a concrete step-by-step plan: files to touch, order of operations, risks, and how to verify. Do not edit files.\n\n$ARGUMENTS"
-    },
     "handoff": {
       "description": "Write a compact handoff for a fresh session",
       "template": "Write a handoff for a fresh session. Terse, no process narration. Sections: GOAL, DECISIONS, CHANGED FILES, OPEN QUESTIONS, NEXT ACTION.\n\n$ARGUMENTS"
