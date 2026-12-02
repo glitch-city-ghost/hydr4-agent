@@ -1,7 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "deepseek/deepseek-flash",
-  "default_agent": "engineer",
+  "model": "hydra/deepseek-flash",
+  "default_agent": "coder",
   "websearch": {
     "provider": "exa"
   },
@@ -69,61 +69,27 @@
   },
   "skills": ["/configs/backends/opencode/skills"],
   "agents": {
-    "engineer": {
-      "description": "Primary coding agent. Model follows the session model.",
-      "mode": "primary",
-      "system": "{file:./prompts/engineer.md}",
-      "steps": 50
-    },
-    "engineer-nemotron": {
-      "description": "Deep-reasoning backup coding agent on the direct NVIDIA NIM endpoint. Use when DeepSeek tokens are exhausted or the task needs more analysis.",
-      "mode": "primary",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
-      "temperature": 1.0,
-      "top_p": 0.95,
-      "system": "{file:./prompts/engineer-nemotron.md}",
-      "steps": 80
-    },
     "explore": {
-      "model": "hydr4/nemotron-3-ultra-550b",
-      "steps": 12
+      "disabled": true
     },
     "plan": {
-      "steps": 16
+      "disabled": true
     },
-    "reviewer": {
-      "description": "Read-only diff reviewer and security auditor. Reports concrete defects only.",
-      "mode": "subagent",
-      "model": "hydr4/nemotron-3-ultra-550b",
-      "system": "{file:./prompts/reviewer.md}",
-      "steps": 12,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
+    "build": {
+      "disabled": true
     },
-    "verifier": {
-      "description": "Runs verification commands and reports compact results. Never edits files.",
-      "mode": "subagent",
-      "model": "hydr4/nemotron-3-ultra-550b",
-      "system": "{file:./prompts/verifier.md}",
-      "steps": 12,
-      "permissions": [
-        { "action": "edit", "resource": "*", "effect": "deny" }
-      ]
+    "general": {
+      "disabled": true
     },
-    "title": {
-      "model": "hydr4/nemotron-3-ultra-550b"
-    },
-    "summary": {
-      "model": "hydr4/nemotron-3-ultra-550b"
-    },
-    "compaction": {
-      "model": "hydr4/nemotron-3-ultra-550b"
+    "coder": {
+      "description": "General-purpose coding engineer. Reads, edits, runs, and verifies the code itself.",
+      "mode": "primary",
+      "system": "{file:./prompts/coder.md}",
+      "steps": 80
     },
     "pipeline": {
-      "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses scout/reviewer/best-of-K subagents only when they add value.",
+      "description": "Single-agent generate→verify pipeline. Builds and verifies itself against an executable oracle; triages questions; uses pipeline-scout/pipeline-reviewer/best-of-K subagents only when they add value.",
       "mode": "primary",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.4,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline.md}",
@@ -132,7 +98,6 @@
     "pipeline-scout": {
       "description": "Context. Read-only researcher returning verbatim evidence (file:line, exact signatures, real commands).",
       "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.3,
       "top_p": 0.9,
       "system": "{file:./pipeline/pipeline-scout.md}",
@@ -144,7 +109,6 @@
     "pipeline-reviewer": {
       "description": "Review. Finds defects the tests miss and converts each blocking finding into a new executable check. No opinion veto.",
       "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.1,
       "top_p": 0.8,
       "system": "{file:./pipeline/pipeline-reviewer.md}",
@@ -156,7 +120,6 @@
     "pipeline-architect": {
       "description": "Candidate Planner (optional, best-of-K only). Produces one candidate approach on a seed, with a runnable viability probe used to score it.",
       "mode": "subagent",
-      "model": "nvidia-nim/nemotron-3-ultra-550b",
       "temperature": 0.7,
       "top_p": 0.95,
       "system": "{file:./pipeline/pipeline-architect.md}",
@@ -167,38 +130,13 @@
     }
   },
   "commands": {
-    "plan": {
-      "description": "Plan a task without editing files",
-      "agent": "plan",
-      "template": "Plan the following work. Explore the code first, then produce a concrete step-by-step plan: files to touch, order of operations, risks, and how to verify. Do not edit files.\n\n$ARGUMENTS"
-    },
-    "explore": {
-      "description": "Delegate a read-only investigation to the explore subagent",
-      "agent": "explore",
-      "template": "Investigate and report. Questions:\n\n$ARGUMENTS\n\nOutput format:\n- FILES: exact paths with line numbers\n- FACTS: only what you verified by reading, no speculation\n- UNCERTAIN: what you could not determine\nKeep it under 500 words."
-    },
-    "review": {
-      "description": "Review the current uncommitted diff",
-      "agent": "reviewer",
-      "template": "Review the current uncommitted diff. Report only concrete defects with file:line and evidence, highest severity first, maximum 7 findings. No style nitpicks, no praise. If there is nothing, say NO FINDINGS.\n\n$ARGUMENTS"
-    },
-    "verify": {
-      "description": "Run the project's checks and report results",
-      "agent": "verifier",
-      "template": "Verify the current changes. If a command is given below, run exactly that command. Otherwise detect the standard test, lint, and typecheck commands from the repository manifests and run only those. Do not modify any files.\n\n$ARGUMENTS"
-    },
-    "pr": {
-      "description": "Open or update a pull request for the current branch",
-      "agent": "engineer",
-      "template": "Open or update a pull request for the current branch. Load and follow the github-pr skill. Use the real diff and only verification you actually ran. If an open PR already exists for this branch, update its description instead of creating a duplicate. Never merge, approve, close, or force-push. Report the PR URL and the CI status.\n\n$ARGUMENTS"
-    },
     "handoff": {
       "description": "Write a compact handoff for a fresh session",
       "template": "Write a handoff for a fresh session. Terse, no process narration. Sections: GOAL, DECISIONS, CHANGED FILES, OPEN QUESTIONS, NEXT ACTION.\n\n$ARGUMENTS"
     }
   },
   "providers": {
-    "hydr4": {
+    "hydra": {
       "name": "Hydra Gateway",
       "env": ["HYDRA_API_KEY"],
       "package": "@opencode/ai/providers/openai-compatible",
@@ -220,29 +158,28 @@
             "context": 1000000,
             "output": 32768
           }
-        }
-      }
-    },
-    "deepseek": {
-      "env": ["HYDRA_API_KEY"],
-      "settings": {
-        "baseURL": "http://gateway:3001/v1",
-        "apiKey": "{env:HYDRA_API_KEY}",
-        "timeout": 2400000,
-        "headerTimeout": 2400000,
-        "chunkTimeout": 2400000
-      },
-      "models": {
+        },
         "deepseek-flash": {
           "name": "DeepSeek V4.1 Flash",
+          "compatibility": {
+            "reasoningField": "reasoning_content",
+            "requireReasoning": true,
+            "maxTokensField": "max_tokens"
+          },
           "capabilities": {
             "tools": true,
-            "input": ["text"],
-            "output": ["text"]
+            "input": ["text", "image"],
+            "output": ["text"],
+            "temperature": true,
+            "reasoning": {
+              "supported": true,
+              "toggle": true,
+              "effort": ["low", "high", "max"]
+            }
           },
           "limit": {
             "context": 1048576,
-            "output": 32768
+            "output": 393216
           }
         }
       }

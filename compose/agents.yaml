@@ -1,6 +1,6 @@
 services:
   agent:
-    profiles: ["dsh", "opencode"]
+    profiles: ["opencode"]
     build:
       context: ../docker/universal-agent
       dockerfile: Dockerfile
