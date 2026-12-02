@@ -14,7 +14,6 @@ services:
       - "127.0.0.1:4096:4096"
     environment:
       - AGENT_BACKEND=${AGENT_BACKEND:-opencode}
-      - OPENAI_BASE_URL=http://gateway:3001/v1
       - HYDRA_API_KEY=${FREELMAPI_UNIFIED_KEY}
       - OPENCODE_PASSWORD=${OPENCODE_PASSWORD}
       - OPENCODE_CONFIG=/configs/backends/opencode/config.json
@@ -24,8 +23,6 @@ services:
       - https_proxy=${UPSTREAM_PROXY:-}
       - NO_PROXY=gateway,gateway:3001,hydr4-gateway,hydr4-agent,localhost,.localhost,127.0.0.1,::1,api.github.com,github.com,raw.githubusercontent.com,objects.githubusercontent.com,codeload.github.com
       - no_proxy=gateway,gateway:3001,hydr4-gateway,hydr4-agent,localhost,.localhost,127.0.0.1,::1,api.github.com,github.com,raw.githubusercontent.com,objects.githubusercontent.com,codeload.github.com
-      - GIT_CONFIG_GLOBAL=/home/agent/.config/.gitconfig
-      - GH_TOKEN_FILE=/home/agent/.secrets/github/token
     volumes:
       - ../../workspace:/workspace
       - ~/hydr4-data/agent/config:/home/agent/.config
