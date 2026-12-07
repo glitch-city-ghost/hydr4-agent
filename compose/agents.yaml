@@ -4,6 +4,8 @@ services:
     build:
       context: ../docker/universal-agent
       dockerfile: Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
     container_name: hydr4-agent
     user: "1000:1000"
     security_opt:
@@ -16,7 +18,6 @@ services:
       - AGENT_BACKEND=${AGENT_BACKEND:-opencode}
       - HYDRA_API_KEY=${FREELMAPI_UNIFIED_KEY}
       - OPENCODE_PASSWORD=${OPENCODE_PASSWORD}
-      - OPENCODE_CONFIG=/configs/backends/opencode/config.json
       - HTTP_PROXY=${UPSTREAM_PROXY:-}
       - HTTPS_PROXY=${UPSTREAM_PROXY:-}
       - http_proxy=${UPSTREAM_PROXY:-}
@@ -38,7 +39,10 @@ services:
       gateway:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:4096/global/health"]
+      # The agent contract fixes /global/health. OpenCode protects it with Basic
+      # auth when a password is set (username is always "opencode"). $$ escapes
+      # Compose interpolation; the container shell expands the password.
+      test: ["CMD-SHELL", "curl -fsS -u \"opencode:$${OPENCODE_PASSWORD}\" -o /dev/null http://127.0.0.1:4096/global/health"]
       interval: 20s
       timeout: 5s
       retries: 5

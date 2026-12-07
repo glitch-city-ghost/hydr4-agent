@@ -9,6 +9,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")" || exit 1
 
+# Passed to the agent image as an OCI label, so `docker inspect` shows the
+# revision even when the image tag does not.
+GIT_REVISION="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+export GIT_REVISION
+
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
