@@ -51,9 +51,6 @@ services:
       - agent-net
       - traefik-net
     restart: unless-stopped
-    # Memory and CPU limits do not stop PID exhaustion, so the fork-bomb claim in
-    # the README needs a cgroup cap. 4096 leaves room for parallel native builds.
-    pids_limit: 4096
     depends_on:
       gateway:
         condition: service_healthy
@@ -77,3 +74,7 @@ services:
         limits:
           memory: 4G
           cpus: '2.0'
+          # Memory and CPU limits do not stop PID exhaustion, so the fork-bomb
+          # claim in the README needs a cgroup cap. 4096 leaves room for parallel
+          # native builds.
+          pids: 4096
