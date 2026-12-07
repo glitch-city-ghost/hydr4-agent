@@ -116,10 +116,18 @@ RUN export HOME=/tmp/opencode-build; \
 # Do not ssh-keyscan at build time: that is TOFU and not reproducible.
 
 # Debian has no pre-existing uid 1000 user, so the agent user is created directly.
+# `install -d` chowns only the final component; ancestors it creates stay root-owned.
+# List every XDG parent explicitly so OpenCode can create state/cache at runtime.
 RUN groupadd --gid 1000 agent \
     && useradd --uid 1000 --gid agent --create-home --shell /bin/bash agent \
     && install -d -o agent -g agent -m 0755 /tmp/opencode \
-    && install -d -o agent -g agent -m 0755 /home/agent/.local/share/opencode /home/agent/.config \
+    && install -d -o agent -g agent -m 0755 \
+        /home/agent/.local \
+        /home/agent/.local/state \
+        /home/agent/.local/share \
+        /home/agent/.local/share/opencode \
+        /home/agent/.cache \
+        /home/agent/.config \
     && install -d -o agent -g agent -m 0700 /home/agent/.ssh
 
 # Make the runtime home explicit; Docker does not always infer it from USER.
