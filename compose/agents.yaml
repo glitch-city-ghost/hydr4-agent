@@ -51,13 +51,17 @@ services:
       - agent-net
       - traefik-net
     restart: unless-stopped
+    # Memory and CPU limits do not stop PID exhaustion, so the fork-bomb claim in
+    # the README needs a cgroup cap. 4096 leaves room for parallel native builds.
+    pids_limit: 4096
     depends_on:
       gateway:
         condition: service_healthy
     healthcheck:
-      # The agent contract fixes /global/health. OpenCode protects it with Basic
-      # auth when a password is set (username is always "opencode"). $$ escapes
-      # Compose interpolation; the container shell expands the password.
+      # The agent contract fixes /global/health. Current OpenCode serves it without
+      # auth; the Basic credentials (username is always "opencode") are harmless and
+      # keep the check working if auth is enabled later. $$ escapes Compose
+      # interpolation; the container shell expands the password.
       test: ["CMD-SHELL", "curl -fsS -u \"opencode:$${OPENCODE_PASSWORD}\" -o /dev/null http://127.0.0.1:4096/global/health"]
       interval: 20s
       timeout: 5s

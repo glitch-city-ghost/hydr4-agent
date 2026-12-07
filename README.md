@@ -112,7 +112,7 @@ We are paranoid, and we are proud of it.
 *   **GitHub Access:** No GitHub credentials are baked into the image or tracked in this repository. Whatever the operator mounts under `~/hydr4-data/secrets/` is what the agent gets — an SSH key, a scoped token, or nothing. The account, its permissions, and the review/merge workflow are operator configuration, not a property of the image. Give the agent only the access that the workflow you want it to run actually requires.
 *   **Key Isolation:** The gateway keeps the model-provider keys used for normal traffic; agents only get `HYDRA_API_KEY` for that path. The agent process can read that key; rotate it, and do not reuse the gateway's upstream key.
 *   **Non-root Agent:** The agent runs as uid/gid `1000`; passwordless `sudo` is limited to `apt`/`dpkg` so it can install system packages. `tini` is PID 1 and reaps orphaned child processes. The container has no host filesystem access beyond the declared mounts, no Docker socket, and no privileged mode or host devices.
-*   **Resource Limits:** The agent is capped at `4G` RAM and `2.0` CPU. It won't crash your WSL2 host if it tries to run a fork bomb.
+*   **Resource Limits:** The agent is capped at `4G` RAM, `2.0` CPU, and `4096` PIDs. It won't crash your WSL2 host if it tries to run a fork bomb.
 
 ---
 

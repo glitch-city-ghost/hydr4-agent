@@ -23,6 +23,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    gnupg \
     git \
     openssh-client \
     sudo \
@@ -124,10 +125,12 @@ RUN groupadd --gid 1000 agent \
     && install -d -o agent -g agent -m 0755 /tmp/opencode \
     && install -d -o agent -g agent -m 0755 \
         /home/agent/.local \
+        /home/agent/.local/bin \
         /home/agent/.local/state \
         /home/agent/.local/share \
         /home/agent/.local/share/opencode \
         /home/agent/.cache \
+        /home/agent/.npm-global \
         /home/agent/.config \
     && install -d -o agent -g agent -m 0700 /home/agent/.ssh
 
@@ -142,7 +145,13 @@ RUN printf '%s\n' \
     && visudo -cf /etc/sudoers.d/agent
 
 # Make the runtime home explicit; Docker does not always infer it from USER.
-ENV HOME=/home/agent
+# Agent-installed CLIs need a writable prefix: `npm install -g` and
+# `pip install --user` are normal in a dev box. Both bin directories are
+# appended so the image's own tools keep precedence, and they are on PATH for
+# non-login shells, which is what the agent's shell tool runs.
+ENV HOME=/home/agent \
+    NPM_CONFIG_PREFIX=/home/agent/.npm-global \
+    PATH=$PATH:/home/agent/.local/bin:/home/agent/.npm-global/bin
 
 LABEL org.opencontainers.image.title="hydr4-agent" \
       org.opencontainers.image.description="Universal containerized coding agent for the hydr4 stack" \
