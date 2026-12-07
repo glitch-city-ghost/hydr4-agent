@@ -368,8 +368,10 @@ we did not control. The agent also had no build toolchain, no init process, and 
 - Ship a build toolchain (`build-essential`, `cmake`, autotools, Python headers, `jq`, `unzip`,
   network diagnostics, `shellcheck`, `sqlite3`, `git-lfs`) so the agent does not fail on common
   native builds.
-- Run as uid/gid 1000 without `sudo`. System package installation is an operator decision, not an
-  image default.
+- Run as uid/gid 1000. Passwordless `sudo` is limited to `apt`/`dpkg`, so the agent can install
+  system packages without a general root shell.
+- Drop all capabilities, then add back Docker's default set. `no-new-privileges` is off because it
+  blocks setuid `sudo`.
 
 **Consequences:**
 - The image is larger and the toolchain has to be maintained; that is the cost of a usable dev box.
@@ -377,6 +379,9 @@ we did not control. The agent also had no build toolchain, no init process, and 
   accepts manual rollback.
 - `tini` makes the agent a child of PID 1 rather than PID 1 itself; the agent seam contract reflects
   this.
-- No `sudo`: the agent can install into user space but cannot `apt-get install`. Programs that refuse
-  to run as root are fine (the agent is uid 1000); programs that require root to install are an
-  operator action — rebuild the image with the package or add `sudo` deliberately.
+- `sudo` is limited to `apt`/`dpkg`. Package maintainer scripts run as root, so this is convenience,
+  not a security boundary: the agent can effectively gain root inside the container. That is accepted
+  because the container has no host access beyond the declared mounts, no Docker socket, and only
+  Docker's default capability set.
+- Programs that refuse to run as root still work normally: the agent is uid 1000 unless it explicitly
+  invokes `sudo` for package management.

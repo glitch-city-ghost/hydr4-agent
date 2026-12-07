@@ -96,7 +96,7 @@ See ADR-006.
 - **l3rn4-nix**: OS, Docker, mihomo, Traefik. Unaware of hydr4 internals.
 - **gateway**: OpenAI-compatible proxy, provider failover. Must adhere to `docs/contracts/gateway.md`.
 - **agent**: Interchangeable container. Must adhere to `docs/contracts/agent-seam.md`.
-  The image is Debian 12 `bookworm-slim` with Node 24, OpenCode, `gh`, and a build toolchain; `tini` is PID 1.
+  The image is Debian 12 `bookworm-slim` with Node 24, OpenCode, `gh`, and a build toolchain; `tini` is PID 1. The agent runs as uid 1000; passwordless `sudo` is limited to `apt`/`dpkg`.
 
 ## Contracts
 

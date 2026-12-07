@@ -25,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     git \
     openssh-client \
+    sudo \
     less \
     ripgrep \
     tini \
@@ -129,6 +130,16 @@ RUN groupadd --gid 1000 agent \
         /home/agent/.cache \
         /home/agent/.config \
     && install -d -o agent -g agent -m 0700 /home/agent/.ssh
+
+# The agent stays non-root but can install system packages. Limit sudo to the
+# package manager; maintainer scripts run as root anyway, so this is convenience,
+# not a security boundary.
+RUN printf '%s\n' \
+      'Defaults:agent env_keep += "DEBIAN_FRONTEND http_proxy https_proxy HTTP_PROXY HTTPS_PROXY no_proxy NO_PROXY"' \
+      'agent ALL=(root) NOPASSWD: /usr/bin/apt,/usr/bin/apt-get,/usr/bin/apt-cache,/usr/bin/apt-mark,/usr/bin/apt-key,/usr/bin/dpkg' \
+      > /etc/sudoers.d/agent \
+    && chmod 0440 /etc/sudoers.d/agent \
+    && visudo -cf /etc/sudoers.d/agent
 
 # Make the runtime home explicit; Docker does not always infer it from USER.
 ENV HOME=/home/agent
