@@ -4,19 +4,36 @@ services:
     build:
       context: ../docker/universal-agent
       dockerfile: Dockerfile
+      args:
+        GIT_REVISION: ${GIT_REVISION:-unknown}
     container_name: hydr4-agent
     user: "1000:1000"
-    security_opt:
-      - no-new-privileges:true
+    # sudo is setuid-root, so no-new-privileges would block it. Capabilities are
+    # still dropped and only Docker's default set is added back: apt/dpkg need
+    # the ownership/mode/privilege caps, and NET_RAW keeps ping usable.
     cap_drop:
       - ALL
+    cap_add:
+      - AUDIT_WRITE
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - FSETID
+      - KILL
+      - MKNOD
+      - NET_BIND_SERVICE
+      - NET_RAW
+      - SETFCAP
+      - SETGID
+      - SETPCAP
+      - SETUID
+      - SYS_CHROOT
     ports:
       - "127.0.0.1:4096:4096"
     environment:
       - AGENT_BACKEND=${AGENT_BACKEND:-opencode}
       - HYDRA_API_KEY=${FREELMAPI_UNIFIED_KEY}
       - OPENCODE_PASSWORD=${OPENCODE_PASSWORD}
-      - OPENCODE_CONFIG=/configs/backends/opencode/config.json
       - HTTP_PROXY=${UPSTREAM_PROXY:-}
       - HTTPS_PROXY=${UPSTREAM_PROXY:-}
       - http_proxy=${UPSTREAM_PROXY:-}
@@ -38,7 +55,11 @@ services:
       gateway:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:4096/global/health"]
+      # The agent contract fixes /global/health. Current OpenCode serves it without
+      # auth; the Basic credentials (username is always "opencode") are harmless and
+      # keep the check working if auth is enabled later. $$ escapes Compose
+      # interpolation; the container shell expands the password.
+      test: ["CMD-SHELL", "curl -fsS -u \"opencode:$${OPENCODE_PASSWORD}\" -o /dev/null http://127.0.0.1:4096/global/health"]
       interval: 20s
       timeout: 5s
       retries: 5
@@ -53,3 +74,7 @@ services:
         limits:
           memory: 4G
           cpus: '2.0'
+          # Memory and CPU limits do not stop PID exhaustion, so the fork-bomb
+          # claim in the README needs a cgroup cap. 4096 leaves room for parallel
+          # native builds.
+          pids: 4096

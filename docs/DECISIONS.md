@@ -99,6 +99,10 @@ Modify `docker/universal-agent/Dockerfile` to explicitly align the internal UID 
 - Volumes and bind mounts created by Docker automatically inherit the correct UID 1000, matching the host user.
 - The image is fully portable and works out-of-the-box on WSL2.
 
+**Amendment (2026-12):** The base image is now `debian:bookworm-slim` (ADR-011), which has no
+pre-existing uid 1000 user. The `userdel`/`useradd` workaround is gone; `agent` is created directly
+with `groupadd --gid 1000` and `useradd --uid 1000`.
+
 ---
 
 ## ADR-005 — Centralized Data Storage (Bind Mounts instead of Named Volumes)
@@ -221,7 +225,7 @@ mounted at `/home/agent/.secrets/github/token` and exported as `GH_TOKEN` by `en
 
 ## ADR-009 — Exa as the web search provider
 
-**Status:** Accepted.
+**Status:** Superseded (2026-12) — the Exa provider wiring was removed. Kept for history.
 
 **Context:**
 OpenCode V2 ships a `websearch` tool but no built-in search engine. It can route that tool to a
@@ -266,7 +270,7 @@ fallback.
 
 ## ADR-010 — Model-specific prompts are agent-level
 
-**Status:** Accepted.
+**Status:** Superseded (2026-12) — the direct `nvidia-nim` provider was removed. Kept for history.
 
 **Context:**
 The stack can use DeepSeek V4.1 Flash or Nemotron 3 Ultra 550B. OpenCode V2 has no prompt field on a
@@ -341,3 +345,43 @@ level. There are no variants: the body is the fixed default for this model.
   earlier. `-1` removes the cap, it does not force the maximum. The prompt has to demand depth.
 - The backup agent uses `temperature: 1.0` and `top_p: 0.95`. That follows the model card and adds
   exploration variance, but it is not a correctness guarantee; lower it if code quality degrades.
+
+---
+
+## ADR-011 — Agent image: Debian bookworm-slim, Node 24, tini
+
+**Status:** Accepted.
+
+**Context:**
+The image used `node:22-slim`, which is Debian 12 slim plus a pre-installed `node` user on uid 1000.
+That forced the `userdel`/`useradd` workaround in ADR-004, and OpenCode was installed on top of a base
+we did not control. The agent also had no build toolchain, no init process, and carried an unused
+`ttyd` binary.
+
+**Decision:**
+- Build from `debian:bookworm-slim` directly.
+- Install the latest patch of Node.js 24 LTS from the official tarball, checksum-verified at build time.
+- Keep OpenCode intentionally unpinned: `npm install -g @opencode/cli@latest`. It updates only on
+  `./hydra rebuild` (`--no-cache`); rollback is a manual Dockerfile edit or `git revert`.
+- Remove `ttyd`; it was never started.
+- Use `tini -s` as PID 1; the entrypoint still `exec`s the backend.
+- Ship a build toolchain (`build-essential`, `cmake`, autotools, Python headers, `jq`, `unzip`,
+  network diagnostics, `shellcheck`, `sqlite3`, `git-lfs`) so the agent does not fail on common
+  native builds.
+- Run as uid/gid 1000. Passwordless `sudo` is limited to `apt`/`dpkg`, so the agent can install
+  system packages without a general root shell.
+- Drop all capabilities, then add back Docker's default set. `no-new-privileges` is off because it
+  blocks setuid `sudo`.
+
+**Consequences:**
+- The image is larger and the toolchain has to be maintained; that is the cost of a usable dev box.
+- Node patches move only on a no-cache rebuild. OpenCode can break on any rebuild; the operator
+  accepts manual rollback.
+- `tini` makes the agent a child of PID 1 rather than PID 1 itself; the agent seam contract reflects
+  this.
+- `sudo` is limited to `apt`/`dpkg`. Package maintainer scripts run as root, so this is convenience,
+  not a security boundary: the agent can effectively gain root inside the container. That is accepted
+  because the container has no host access beyond the declared mounts, no Docker socket, and only
+  Docker's default capability set.
+- Programs that refuse to run as root still work normally: the agent is uid 1000 unless it explicitly
+  invokes `sudo` for package management.
