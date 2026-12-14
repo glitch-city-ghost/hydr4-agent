@@ -110,7 +110,9 @@ environment, and state volume. The current backends are `opencode` and `dsh` (De
 
 `AGENT_BACKEND` selects the fragment. `./hydra run <name>` overrides it and replaces the single
 `hydr4-agent` container. `./hydra build all` builds every backend in advance, so switching does not
-rebuild. See ADR-012 and `docs/contracts/agent-seam.md`.
+rebuild. See ADR-012 and `docs/contracts/agent-seam.md`. The CLI command model (selection
+precedence, build/restart behavior, checks) is specified in `docs/contracts/hydra-cli.md`; it is
+currently a proposed target design.
 
 ## Contracts
 
