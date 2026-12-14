@@ -3,334 +3,42 @@
 # Hydra CLI — a thin, transparent wrapper around Docker Compose.
 # It manages containers. It does not touch Git, data, or hidden state.
 #
+# Commands live in scripts/hydra/<command>.sh; shared setup and helpers live in
+# scripts/hydra/common.sh. This file only parses the command and dispatches.
+#
 # Something broke? Read WTF_EVERYTHING_BROKE_DOWN_HELP.md
 
 set -euo pipefail
 
-cd "$(dirname "$0")" || exit 1
+cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
-# Passed to the agent image as an OCI label, so `docker inspect` shows the
-# revision even when the image tag does not.
-GIT_REVISION="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
-export GIT_REVISION
+COMMAND_DIR="scripts/hydra"
 
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m'
-
-COMPOSE=(docker compose)
-AGENTS_DIR="docker/agents"
-BACKENDS_DIR="compose/backends"
-BASE_IMAGE="hydr4-agent-base:latest"
-WAIT_TIMEOUT=180
-
-die() {
-    echo "Error: $*" >&2
+unknown_command() {
+    echo "Unknown command: $1" >&2
+    echo
+    bash "$COMMAND_DIR/help.sh"
     exit 1
 }
 
-# Read the default backend from .env without exporting the whole file. Compose
-# loads .env itself; sourcing it here would let it override the caller's
-# environment, and the CLI argument must stay the highest-priority selector.
-dotenv_backend() {
-    [ -f .env ] || return 0
-    local value
-    value="$(sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}AGENT_BACKEND[[:space:]]*=[[:space:]]*//p' .env | tail -n 1)"
-    value="$(printf '%s\n' "$value" | sed -e 's/[[:space:]]#.*$//' -e 's/[[:space:]]*$//')"
-    value="${value%\"}"; value="${value#\"}"
-    value="${value%\'}"; value="${value#\'}"
-    printf '%s\n' "$value"
-}
-
-available_backends() {
-    local dir name
-    for dir in "$AGENTS_DIR"/*/; do
-        [ -d "$dir" ] || continue
-        name="$(basename "$dir")"
-        [ "$name" = "base" ] && continue
-        [ -f "$dir/Dockerfile" ] || continue
-        [ -f "$dir/backend.sh" ] || continue
-        [ -f "$BACKENDS_DIR/$name.yaml" ] || continue
-        printf '%s\n' "$name"
-    done | sort
-}
-
-require_backend() {
-    local name=$1 available
-    if [ -z "$name" ]; then
-        die "No backend selected. Set AGENT_BACKEND in .env or pass one explicitly."
-    fi
-    if [ ! -f "$AGENTS_DIR/$name/Dockerfile" ] || [ ! -f "$AGENTS_DIR/$name/backend.sh" ] \
-        || [ ! -f "$BACKENDS_DIR/$name.yaml" ]; then
-        available="$(available_backends | paste -sd, -)"
-        die "Unknown backend '$name'. Available: ${available:-none}."
-    fi
-}
-
-select_backend() {
-    local requested="${1:-${AGENT_BACKEND:-}}"
-    if [ -z "$requested" ]; then
-        requested="$(dotenv_backend)"
-    fi
-    require_backend "$requested"
-    export AGENT_BACKEND="$requested"
-}
-
-image_for() {
-    printf 'hydr4-agent-%s:latest\n' "$1"
-}
-
-image_exists() {
-    docker image inspect "$1" >/dev/null 2>&1
-}
-
-build_base() {
-    local -a build_args=()
-    # A full rebuild also refreshes the Debian base. Do not pass --pull to the
-    # backend build: its FROM is the local hydr4-agent-base image, which is not
-    # in a registry.
-    if [ "${1:-}" = "--no-cache" ]; then
-        build_args+=(--no-cache --pull)
-    fi
-
-    docker build "${build_args[@]}" \
-        --build-arg GIT_REVISION="$GIT_REVISION" \
-        -t "$BASE_IMAGE" \
-        "$AGENTS_DIR/base"
-}
-
-build_backend() {
-    local name=$1 image
-    local -a cache_args=()
-    [ "${2:-}" = "--no-cache" ] && cache_args+=(--no-cache)
-    image="$(image_for "$name")"
-
-    docker build "${cache_args[@]}" \
-        --build-arg BASE_IMAGE="$BASE_IMAGE" \
-        --build-arg GIT_REVISION="$GIT_REVISION" \
-        -t "$image" \
-        -f "$AGENTS_DIR/$name/Dockerfile" \
-        "$AGENTS_DIR/$name"
-}
-
-ensure_base() {
-    if ! image_exists "$BASE_IMAGE"; then
-        echo -e "${YELLOW}Base image $BASE_IMAGE is missing; building...${NC}"
-        build_base
-    fi
-}
-
-ensure_backend_image() {
-    local name=$1 image
-    image="$(image_for "$name")"
-    if ! image_exists "$image"; then
-        echo -e "${YELLOW}Image $image is missing; building...${NC}"
-        ensure_base
-        build_backend "$name"
-    fi
-}
-
-build_all() {
-    local cache=${1:-} name
-    local -a backends=()
-
-    build_base "$cache"
-    mapfile -t backends < <(available_backends)
-    if [ "${#backends[@]}" -eq 0 ]; then
-        die "No backends found under $AGENTS_DIR."
-    fi
-    for name in "${backends[@]}"; do
-        build_backend "$name" "$cache"
-    done
-}
-
-start_backend() {
-    select_backend "${1:-}"
-    ensure_backend_image "$AGENT_BACKEND"
-
-    echo -e "${YELLOW}Starting Hydra (backend: ${AGENT_BACKEND})...${NC}"
-    "${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans
-
-    echo -e "${GREEN}Done.${NC}"
-    echo -e "• Agent UI:   http://agent.localhost"
-    echo -e "• Gateway UI: http://api.localhost"
-    echo -e "• Backend:    ${AGENT_BACKEND}"
-    echo -e "Run ${GREEN}./hydra check ${AGENT_BACKEND}${NC} to verify the obvious stuff."
-}
-
-stop_stack() {
-    select_backend ""
-    echo -e "${YELLOW}Stopping Hydra...${NC}"
-    "${COMPOSE[@]}" down --remove-orphans
-}
-
-restart_backend() {
-    select_backend "${1:-}"
-    ensure_backend_image "$AGENT_BACKEND"
-
-    echo -e "${YELLOW}Recreating containers (backend: ${AGENT_BACKEND}, no rebuild)...${NC}"
-    "${COMPOSE[@]}" up -d --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans
-    echo -e "${GREEN}Done.${NC}"
-}
-
-build_command() {
-    case "${1:-}" in
-        all)
-            build_all
-            echo -e "${GREEN}All backend images built.${NC}"
-            ;;
-        "")
-            select_backend ""
-            echo -e "${YELLOW}Building ${BASE_IMAGE} and $(image_for "$AGENT_BACKEND")...${NC}"
-            build_base
-            build_backend "$AGENT_BACKEND"
-            echo -e "${GREEN}Done.${NC}"
-            ;;
-        *)
-            select_backend "$1"
-            echo -e "${YELLOW}Building ${BASE_IMAGE} and $(image_for "$AGENT_BACKEND")...${NC}"
-            build_base
-            build_backend "$AGENT_BACKEND"
-            echo -e "${GREEN}Done.${NC}"
-            ;;
-    esac
-}
-
-rebuild_backend() {
-    select_backend "${1:-}"
-
-    echo -e "${YELLOW}Rebuilding ${BASE_IMAGE} and $(image_for "$AGENT_BACKEND") from scratch...${NC}"
-    build_base --no-cache
-    build_backend "$AGENT_BACKEND" --no-cache
-    "${COMPOSE[@]}" pull --ignore-pull-failures gateway
-    "${COMPOSE[@]}" up -d --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans
-    echo -e "${GREEN}Done.${NC}"
-    echo -e "Run ${GREEN}./hydra check ${AGENT_BACKEND}${NC} to verify the obvious stuff."
-}
-
-rebuild_command() {
-    case "${1:-}" in
-        all)
-            echo -e "${YELLOW}Rebuilding all agent images from scratch (this can take a while)...${NC}"
-            build_all --no-cache
-            echo -e "${GREEN}All backend images rebuilt.${NC}"
-            echo -e "Run ${GREEN}./hydra run <backend>${NC} to switch."
-            ;;
-        "")
-            rebuild_backend ""
-            ;;
-        *)
-            rebuild_backend "$1"
-            ;;
-    esac
-}
-
-status_command() {
-    select_backend ""
-
-    "${COMPOSE[@]}" ps --all
-    echo
-    printf 'Backend:      '
-    if docker inspect hydr4-agent >/dev/null 2>&1; then
-        running_backend="$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null || true)"
-        printf '%s\n' "${running_backend:-unknown}"
-    else
-        printf '%s (not created)\n' "$AGENT_BACKEND"
-    fi
-    printf 'Commit:       '
-    git log -1 --oneline
-    if [ -n "$(git status --porcelain)" ]; then
-        echo "Working tree: dirty (uncommitted changes)"
-    else
-        echo "Working tree: clean"
-    fi
-    echo
-    echo "Images:"
-    docker image ls --format '{{.Repository}}:{{.Tag}}' | grep '^hydr4-agent-' || true
-}
-
-logs_command() {
-    select_backend ""
+cmd="${1:-help}"
+original="$cmd"
+if [ "$#" -gt 0 ]; then
     shift
-    "${COMPOSE[@]}" logs -f --tail=100 "$@"
-}
+fi
 
-check_command() {
-    select_backend "${1:-}"
-    exec bash scripts/check.sh "$AGENT_BACKEND"
-}
-
-cli_command() {
-    select_backend "${1:-}"
-    echo -e "${YELLOW}Opening a shell inside the agent (backend: ${AGENT_BACKEND})...${NC}"
-    "${COMPOSE[@]}" exec agent bash
-}
-
-usage() {
-    local available
-    available="$(available_backends | paste -sd, -)"
-
-    cat <<EOF
-Hydra CLI — a thin wrapper around Docker Compose.
-
-Usage: ./hydra <command> [args]
-
-  run [backend]         Build if needed and start the selected backend
-  start [backend]       Alias for run
-  stop                  Stop the stack
-  restart [backend]     Recreate containers without rebuilding
-  build [backend|all]   Build base and backend image(s), do not start
-  rebuild [backend|all] Rebuild image(s) from scratch
-  status                Show containers, backend, current commit, and working tree
-  logs [svc]            Follow logs (all services by default)
-  check [backend]       Shallow, read-only health check (no model calls, no tokens)
-  web                   Print the Agent UI URL
-  cli                   Open a shell inside the agent container
-
-Available backends: ${available:-none}
-
-Something broke? WTF_EVERYTHING_BROKE_DOWN_HELP.md
-EOF
-}
-
-case "${1:-}" in
-    run|start)
-        start_backend "${2:-}"
-        ;;
-    stop)
-        stop_stack
-        ;;
-    restart)
-        restart_backend "${2:-}"
-        ;;
-    build)
-        build_command "${2:-}"
-        ;;
-    rebuild)
-        rebuild_command "${2:-}"
-        ;;
-    status)
-        status_command
-        ;;
-    logs)
-        logs_command "$@"
-        ;;
-    check)
-        check_command "${2:-}"
-        ;;
-    web)
-        echo -e "Open in browser: ${GREEN}http://localhost:4096${NC}"
-        ;;
-    cli)
-        cli_command "${2:-}"
-        ;;
-    help|--help|-h|"")
-        usage
-        ;;
-    *)
-        echo "Unknown command: $1" >&2
-        echo
-        usage
-        exit 1
-        ;;
+case "$cmd" in
+    start)              cmd="run" ;;
+    help|--help|-h|"")  cmd="help" ;;
 esac
+
+case "$cmd" in
+    *[!a-z0-9_-]*) unknown_command "$original" ;;
+esac
+
+script="$COMMAND_DIR/$cmd.sh"
+if [ ! -f "$script" ]; then
+    unknown_command "$original"
+fi
+
+exec bash "$script" "$@"

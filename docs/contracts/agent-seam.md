@@ -112,7 +112,7 @@ After that:
 ```
 
 No changes are required to `hydra`, `compose.yaml`, `compose/agents.yaml`,
-`compose/gateway.yaml`, `scripts/check.sh`, or the host Traefik routes.
+`compose/gateway.yaml`, `scripts/hydra/check.sh`, or the host Traefik routes.
 
 ## 6. Host access is a debug fallback
 

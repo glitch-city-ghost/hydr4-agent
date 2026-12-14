@@ -13,11 +13,11 @@
 # It does NOT call any model provider, so it spends no tokens.
 # It does NOT change the repository, containers, or data.
 #
-# Usage: ./hydra check   (or: bash scripts/check.sh)
+# Usage: ./hydra check   (or: bash scripts/hydra/check.sh)
 
 set -uo pipefail
 
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 
 GREEN='\033[0;32m'
 RED='\033[0;31m'

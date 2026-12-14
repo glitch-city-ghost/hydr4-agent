@@ -470,7 +470,7 @@ network. Forcing the shared `/global/health` route would require a custom HTTP/W
 - Supply the gateway provider through the deployment-owned home patch
   (`configs/backends/dsh/cordis.patch.yml`, copied to `$DSH_HOME/cordis.patch.yml`). UI changes go
   to the profile patch and are not overwritten.
-- Print the launch URL in the normal logs; `scripts/check.sh` probes port 4096 instead of
+- Print the launch URL in the normal logs; `scripts/hydra/check.sh` probes port 4096 instead of
   `/global/health` so it stays backend-agnostic.
 
 **Consequences:**

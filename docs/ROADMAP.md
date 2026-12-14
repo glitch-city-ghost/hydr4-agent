@@ -31,7 +31,7 @@ kept here for history.
 ### 5. Portable egress proxy address
 - **Status:** Pending
 - **Context:** `UPSTREAM_PROXY` is a host-specific value. On WSL2 it resolves to a host address (`172.17.0.1` where `docker0` uses the default subnet), because mihomo runs natively outside Docker.
-- **Goal:** keep the address out of every tracked file. It lives in the gitignored `.env`. `.env.example` documents the shape, and `scripts/smoke-test.sh` must read it from the environment instead of hardcoding its own copy.
+- **Goal:** keep the address out of every tracked file. It lives in the gitignored `.env`. `.env.example` documents the shape, and scripts read it from the environment instead of hardcoding a copy.
 - **Depends on:** mihomo staying outside Docker (a `l3rn4-nix` decision). It has no DNS name inside Docker, so `UPSTREAM_PROXY` can never use one.
 
 ### 6. Make the agent port configurable
@@ -57,5 +57,5 @@ kept here for history.
 - **Friction to keep in mind:** this conflicts with the routine "the container is broken, just
   `curl 127.0.0.1:4096`" debugging reflex. Losing it should be a deliberate decision, not a drive-by
   cleanup.
-- **Depends on:** `scripts/check.sh` and `scripts/smoke-test.sh` reaching the services through
+- **Depends on:** `scripts/hydra/check.sh` reaching the services through
   `docker compose exec` (or the internal service names) instead of `127.0.0.1`.
