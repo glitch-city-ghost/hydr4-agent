@@ -1,7 +1,7 @@
 # Hydra CLI Contract
 
-**Version:** 0.2 (draft)
-**Status:** Proposed — target behavior, not yet implemented
+**Version:** 1.0
+**Status:** Active
 **Scope:** Backend selection, atomic operations, command compositions, and failure modes of `./hydra`.
 
 For backend images and the container interface see `agent-seam.md`; for host setup see `host.md`.
@@ -178,16 +178,14 @@ stop         = resolve (or no-op) → stop_stack X
 check X      = resolve → run_check X
 ```
 
-## 7. Invariants and implementation plan
+## 7. Invariants
 
 - `hydra` is a thin Docker Compose wrapper: no Git/data/secret changes, no backend names in code;
   backends are discovered from `docker/agents/<name>/` and `compose/backends/<name>.yaml`.
 - One backend runs at a time; images are fixed per backend (`hydr4-agent-<name>:latest`).
 - Workspace mount is `/workspace` for every backend (ADR-014).
-- Implement the atomic functions in `scripts/hydra/common.sh` (or split `steps.sh` if it grows);
-  command scripts become thin compositions.
-- Unify resolution: remove `select_current_backend`, use `resolve_backend` everywhere, and give
-  `scripts/hydra/check.sh` the same precedence.
-- `restart` uses `require_image` (no build); `stop` is idempotent; `status`, `logs`, `cli` and `web`
-  follow §5; `pull_gateway` stays in `rebuild X` unless moved to its own command.
-- Add a fake-`docker` test matrix for resolution, missing image, missing selection, and stop/status.
+- Atomic operations live in `scripts/hydra/common.sh`; command scripts are thin compositions.
+- Resolution has one implementation (`resolve_backend`); `scripts/hydra/check.sh` follows the same
+  precedence.
+- `rebuild X` refreshes the gateway image as part of the full stack refresh; `rebuild all` is
+  build-only.

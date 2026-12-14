@@ -5,17 +5,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-select_current_backend ""
+default="${AGENT_BACKEND:-$(dotenv_backend)}"
+current="$(current_backend)"
 
-"${COMPOSE[@]}" ps --all
-echo
+status_backend="${current:-$default}"
+if [ -n "$status_backend" ] && [ -f "$AGENTS_DIR/$status_backend/Dockerfile" ] \
+    && [ -f "$AGENTS_DIR/$status_backend/backend.sh" ] \
+    && [ -f "$BACKENDS_DIR/$status_backend.yaml" ]; then
+    AGENT_BACKEND="$status_backend" "${COMPOSE[@]}" ps --all
+    echo
+fi
+
 printf 'Backend:      '
-if docker inspect hydr4-agent >/dev/null 2>&1; then
-    current="$(running_backend)"
+if stack_exists; then
     printf '%s\n' "${current:-unknown}"
 else
-    printf '%s (not created)\n' "$AGENT_BACKEND"
+    printf 'none (not created)\n'
 fi
+printf 'Default:      %s\n' "${default:-unset}"
 printf 'Commit:       '
 git log -1 --oneline
 if [ -n "$(git status --porcelain)" ]; then

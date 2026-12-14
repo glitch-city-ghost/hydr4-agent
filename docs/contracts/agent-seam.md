@@ -33,10 +33,10 @@ AGENT_BACKEND=opencode
 `compose/agents.yaml` and exactly one fragment from `compose/backends/${AGENT_BACKEND}.yaml`. There
 are no Compose profiles and no second selector.
 
-`./hydra restart` without a backend name recreates the backend recorded in the running
-`hydr4-agent` container's `org.hydr4.backend` label, falling back to `AGENT_BACKEND`/`.env` when no
-container exists. The same current-stack preference applies to `stop`, `logs`, `status`, `check`,
-and `cli` when they are called without an explicit backend.
+Every command that targets one backend resolves it as: explicit argument, then process
+`AGENT_BACKEND`, then the existing `hydr4-agent` container's `org.hydr4.backend` label, then
+`.env` `AGENT_BACKEND`. `run`/`start` without a name keep the current stack; pass a name or set the
+environment to switch. See `docs/contracts/hydra-cli.md`.
 
 Only one backend runs at a time. Switching replaces the `hydr4-agent` container. Images can all be
 built in advance with `./hydra build all`, so switching does not rebuild anything.

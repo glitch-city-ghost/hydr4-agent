@@ -11,7 +11,7 @@ case "${1:-}" in
         echo -e "${GREEN}All backend images built.${NC}"
         ;;
     *)
-        select_backend "${1:-}"
+        resolve_backend "${1:-}"
         echo -e "${YELLOW}Building ${BASE_IMAGE} and $(image_for "$AGENT_BACKEND")...${NC}"
         build_base
         build_backend "$AGENT_BACKEND"

@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # shared values consumed by the command scripts
 
-# Shared setup and helpers for hydra command scripts. Sourced by each command,
-# so a command script can also be run directly.
+# Shared setup, atomic operations, and helpers for hydra command scripts.
+# Command scripts compose these functions; they do not exec each other.
 
 set -euo pipefail
 
@@ -59,7 +59,8 @@ available_backends() {
 require_backend() {
     local name=$1 available
     if [ -z "$name" ]; then
-        die "No backend selected. Set AGENT_BACKEND in .env or pass one explicitly."
+        available="$(available_backends | paste -sd, -)"
+        die "No backend selected. Pass one explicitly or set AGENT_BACKEND in .env. Available: ${available:-none}."
     fi
     if [ ! -f "$AGENTS_DIR/$name/Dockerfile" ] || [ ! -f "$AGENTS_DIR/$name/backend.sh" ] \
         || [ ! -f "$BACKENDS_DIR/$name.yaml" ]; then
@@ -68,17 +69,8 @@ require_backend() {
     fi
 }
 
-select_backend() {
-    local requested="${1:-${AGENT_BACKEND:-}}"
-    if [ -z "$requested" ]; then
-        requested="$(dotenv_backend)"
-    fi
-    require_backend "$requested"
-    export AGENT_BACKEND="$requested"
-}
-
-# Backend label of the running agent container, or empty when there is none.
-running_backend() {
+# Backend label of the existing agent container, or empty when there is none.
+current_backend() {
     local label
     label="$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null | tr -d '\r\n' || true)"
     case "$label" in
@@ -87,17 +79,17 @@ running_backend() {
     printf '%s\n' "$label"
 }
 
-# Resolve the backend for commands that act on the current stack. An explicit
-# argument wins, then the running container, then the caller's environment, then
-# the .env default. This keeps `restart` on the backend that is running even
-# when .env names another one.
-select_current_backend() {
+# Resolve one backend: explicit argument > process environment > existing
+# container label > .env default. Explicit choice wins over the current stack;
+# the current stack wins over the default, so plain `run`/`restart` do not
+# silently switch backends.
+resolve_backend() {
     local requested="${1:-}"
     if [ -z "$requested" ]; then
-        requested="$(running_backend)"
+        requested="${AGENT_BACKEND:-}"
     fi
     if [ -z "$requested" ]; then
-        requested="${AGENT_BACKEND:-}"
+        requested="$(current_backend)"
     fi
     if [ -z "$requested" ]; then
         requested="$(dotenv_backend)"
@@ -106,12 +98,20 @@ select_current_backend() {
     export AGENT_BACKEND="$requested"
 }
 
+stack_exists() {
+    docker inspect hydr4-agent >/dev/null 2>&1
+}
+
 image_for() {
     printf 'hydr4-agent-%s:latest\n' "$1"
 }
 
-image_exists() {
+docker_image_exists() {
     docker image inspect "$1" >/dev/null 2>&1
+}
+
+image_exists() {
+    docker_image_exists "$(image_for "$1")"
 }
 
 build_base() {
@@ -143,20 +143,24 @@ build_backend() {
         "$AGENTS_DIR/$name"
 }
 
-ensure_base() {
-    if ! image_exists "$BASE_IMAGE"; then
+ensure_images() {
+    local name=$1 image
+    image="$(image_for "$name")"
+    if ! docker_image_exists "$BASE_IMAGE"; then
         echo -e "${YELLOW}Base image $BASE_IMAGE is missing; building...${NC}"
         build_base
     fi
+    if ! image_exists "$name"; then
+        echo -e "${YELLOW}Image $image is missing; building...${NC}"
+        build_backend "$name"
+    fi
 }
 
-ensure_backend_image() {
+require_image() {
     local name=$1 image
     image="$(image_for "$name")"
-    if ! image_exists "$image"; then
-        echo -e "${YELLOW}Image $image is missing; building...${NC}"
-        ensure_base
-        build_backend "$name"
+    if ! image_exists "$name"; then
+        die "Image $image is missing. Run './hydra run $name' or './hydra build $name' first."
     fi
 }
 
@@ -174,15 +178,44 @@ build_all() {
     done
 }
 
+pull_gateway() {
+    "${COMPOSE[@]}" pull --ignore-pull-failures gateway
+}
+
+start_stack() {
+    local name=$1
+    local force=${2:-}
+    local -a args=(up -d --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans)
+    if [ "$force" = "--force-recreate" ]; then
+        args=(up -d --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans)
+    fi
+    export AGENT_BACKEND="$name"
+    "${COMPOSE[@]}" "${args[@]}"
+}
+
+stop_stack() {
+    local name=$1
+    export AGENT_BACKEND="$name"
+    "${COMPOSE[@]}" down --remove-orphans
+}
+
 print_summary() {
+    local name=$1
     echo -e "${GREEN}Done.${NC}"
     echo -e "• Agent UI:   http://agent.localhost"
     echo -e "• Gateway UI: http://api.localhost"
-    echo -e "• Backend:    ${AGENT_BACKEND}"
+    echo -e "• Backend:    ${name}"
 }
 
 run_check() {
+    local name=$1
     echo
     echo -e "${YELLOW}Running health check...${NC}"
-    bash "$HYDRA_ROOT/scripts/hydra/check.sh" "$AGENT_BACKEND"
+    bash "$HYDRA_ROOT/scripts/hydra/check.sh" "$name"
+}
+
+finish() {
+    local name=$1
+    print_summary "$name"
+    run_check "$name"
 }

@@ -15,15 +15,16 @@ Usage: ./hydra <command> [args]
   run [backend]         Build if needed and start the selected backend
   start [backend]       Alias for run
   stop                  Stop the stack
-  restart [backend]     Recreate containers without rebuilding (defaults to the running backend)
+  restart [backend]     Recreate containers without rebuilding (defaults to the current backend)
   build [backend|all]   Build base and backend image(s), do not start
   rebuild [backend|all] Rebuild image(s) from scratch
-  status                Show containers, backend, current commit, and working tree
+  status                Show containers, backend, default, commit, and working tree
   logs [svc]            Follow logs (all services by default)
   check [backend]       Shallow, read-only health check (no model calls, no tokens)
-  web                   Print the Agent UI URL
+  web                   Print the Agent UI URLs
   cli                   Open a shell inside the agent container
 
+Backend selection: argument > AGENT_BACKEND env > current container label > .env.
 start, restart, and per-backend rebuild finish by running the same shallow
 health check as './hydra check'.
 

@@ -121,9 +121,10 @@ Adding another backend means adding `docker/agents/<name>/` and `compose/backend
 `hydra`, the common compose service, the gateway, and Traefik do not change. The full checklist is in
 `docs/contracts/agent-seam.md`.
 
-`./hydra restart` without a backend recreates the backend that is currently running; pass a name to
-switch. `start`, `restart`, and per-backend `rebuild` finish with the same shallow health check as
-`./hydra check`.
+`./hydra run`/`start`/`restart` without a backend keeps the current backend when a stack is
+running; pass a name to switch. `start`, `restart`, and per-backend `rebuild` finish with the same
+shallow health check as `./hydra check`. Selection precedence and command behavior are specified in
+`docs/contracts/hydra-cli.md`.
 
 ### DeepSeek Harness (DSH)
 

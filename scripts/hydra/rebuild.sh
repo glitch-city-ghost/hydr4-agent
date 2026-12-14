@@ -13,14 +13,12 @@ case "${1:-}" in
         echo -e "Run ${GREEN}./hydra run <backend>${NC} to switch."
         ;;
     *)
-        select_backend "${1:-}"
-
+        resolve_backend "${1:-}"
         echo -e "${YELLOW}Rebuilding ${BASE_IMAGE} and $(image_for "$AGENT_BACKEND") from scratch...${NC}"
         build_base --no-cache
         build_backend "$AGENT_BACKEND" --no-cache
-        "${COMPOSE[@]}" pull --ignore-pull-failures gateway
-        "${COMPOSE[@]}" up -d --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans
-        print_summary
-        run_check
+        pull_gateway
+        start_stack "$AGENT_BACKEND" --force-recreate
+        finish "$AGENT_BACKEND"
         ;;
 esac

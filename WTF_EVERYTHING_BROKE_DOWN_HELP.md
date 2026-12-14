@@ -101,8 +101,8 @@ If it was already running but misbehaving:
 ./hydra restart
 ```
 
-Without a backend name, `restart` keeps the backend that is currently running (it reads the
-`hydr4-agent` container label), not the `.env` default. Pass a name to switch.
+Without a backend name, `run`/`start`/`restart` keep the backend that is currently running (it
+reads the `hydr4-agent` container label), not the `.env` default. Pass a name to switch.
 
 If the image itself is suspect, or `restart` did not help:
 
