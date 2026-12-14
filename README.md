@@ -136,6 +136,11 @@ DSH refuses wildcard binds and has no `/global/health` route. The backend keeps 
 forwards port 4096 with `socat`; its compose fragment overrides the healthcheck. State lives in the
 existing config volume at `~/hydr4-data/agent/config/dsh`.
 
+The workspace is the same common bind mount as OpenCode (`compose/agents.yaml`:
+`../../workspace:/workspace`); it is not baked into the image. DSH does not select it automatically.
+On first launch, click **Choose workspace**, add `/workspace`, and select it. The composer stays
+disabled until a workspace is selected.
+
 A new browser needs the launch URL. The token changes on every restart:
 
 ```bash

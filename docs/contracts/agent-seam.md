@@ -156,3 +156,7 @@ DSH rejects wildcard bind addresses and has no health route by design. Its backe
 restart; it is printed on the `dsh web:` line in `./hydra logs agent`. Existing browser cookies
 survive restarts because the signing key lives in `DSH_HOME` (host:
 `~/hydr4-data/agent/config/dsh`), so the token is only needed for a new browser.
+
+DSH's Web UI starts with no workspace selected. The workspace itself is the common `/workspace` bind
+mount (the same one OpenCode uses); on first launch, choose `/workspace` in the UI. The composer is
+disabled until a workspace is selected.

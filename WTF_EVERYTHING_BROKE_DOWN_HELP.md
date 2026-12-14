@@ -128,6 +128,9 @@ If the backend is DSH, the Web UI needs its launch URL. The token changes on eve
 Open the printed `http://agent.localhost/?token=...` link once per browser. The resulting cookie
 survives restarts.
 
+DSH also starts with no workspace selected. Click **Choose workspace**, add `/workspace` (the same
+common bind mount OpenCode uses), and select it. The composer stays disabled until then.
+
 ---
 
 ## 🧨 Scenario 2: The Last Deploy Broke Everything
