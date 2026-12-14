@@ -1,0 +1,24 @@
+# Deployment-owned DSH configuration, copied to $DSH_HOME/cordis.patch.yml at
+# container start. The UI writes user changes to the profile patch
+# ($DSH_HOME/profiles/web/cordis.patch.yml), so this file stays authoritative
+# for the shared gateway provider. HYDRA_API_KEY is supplied by compose.
+- id: agent-default-model
+  config:
+    provider: hydra
+    model: deepseek-flash
+- insert:
+    - id: llm-pi-ai-hydra
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: hydra
+        displayName: Hydra Gateway
+        apiKeyEnv: HYDRA_API_KEY
+        api: openai-completions
+        baseURL: http://gateway:3001/v1
+        compat:
+          # FreeLLMAPI is OpenAI-compatible but does not accept OpenAI's newer
+          # max_completion_tokens field on every route.
+          maxTokensField: max_tokens
+        models:
+          - id: deepseek-flash
+          - id: nemotron-3-ultra-550b

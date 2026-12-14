@@ -106,7 +106,7 @@ See ADR-006.
 Every backend is a separate image (`hydr4-agent-<name>:latest`) built from
 `docker/agents/<name>/` on top of `hydr4-agent-base:latest`. The common service lives in
 `compose/agents.yaml`; a small fragment in `compose/backends/<name>.yaml` adds the image, build,
-environment, and state volume.
+environment, and state volume. The current backends are `opencode` and `dsh` (DeepSeek Harness).
 
 `AGENT_BACKEND` selects the fragment. `./hydra run <name>` overrides it and replaces the single
 `hydr4-agent` container. `./hydra build all` builds every backend in advance, so switching does not

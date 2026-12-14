@@ -49,9 +49,9 @@ services:
       gateway:
         condition: service_healthy
     healthcheck:
-      # The backend contract fixes /global/health on port 4096 and requires it to
-      # answer without auth. A backend that cannot do that overrides this in its
-      # own compose fragment.
+      # The backend contract fixes port 4096 and defaults to /global/health over
+      # an unauthenticated 2xx. A backend that cannot serve that route overrides
+      # this in its own compose fragment.
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:4096/global/health"]
       interval: 20s
       timeout: 5s

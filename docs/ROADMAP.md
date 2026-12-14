@@ -15,8 +15,8 @@ kept here for history.
 
 ### 2. Implement Agent Seam (AGENT_BACKEND)
 - **Status:** Done (2026-12).
-- **Context:** each backend is a separate image built on `hydr4-agent-base`; `compose/backends/<name>.yaml` is selected by `AGENT_BACKEND`. `hydra run/rebuild <name>` switches backends without editing shared files. The `opencode` backend is implemented.
-- **Contract:** `docs/contracts/agent-seam.md` v3.0. See ADR-012.
+- **Context:** each backend is a separate image built on `hydr4-agent-base`; `compose/backends/<name>.yaml` is selected by `AGENT_BACKEND`. `hydra run/rebuild <name>` switches backends without editing shared files. The `opencode` and `dsh` backends are implemented.
+- **Contract:** `docs/contracts/agent-seam.md` v3.1. See ADR-012 and ADR-013.
 
 ### 3. Harden Agent Filesystem (`read_only: true`)
 - **Status:** Pending

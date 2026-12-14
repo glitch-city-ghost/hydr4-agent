@@ -99,7 +99,7 @@ nano .env # Add FREELMAPI_UNIFIED_KEY, OPENCODE_PASSWORD, etc.
 ```
 
 Open your browser:
-*   **Agent UI:** `http://localhost:4096`
+*   **Agent UI (OpenCode):** `http://localhost:4096`
 *   **Gateway Dashboard:** `http://localhost:3001`
 
 ---
@@ -112,6 +112,7 @@ One backend runs at a time. Each backend is a separate image built on the shared
 ```bash
 ./hydra build all          # build base and every backend image
 ./hydra run opencode       # start/switch to OpenCode
+./hydra run dsh            # start/switch to DeepSeek Harness
 ./hydra rebuild opencode   # rebuild base + OpenCode from scratch, then switch
 ./hydra status             # show the running backend
 ```
@@ -119,6 +120,30 @@ One backend runs at a time. Each backend is a separate image built on the shared
 Adding another backend means adding `docker/agents/<name>/` and `compose/backends/<name>.yaml`;
 `hydra`, the common compose service, the gateway, and Traefik do not change. The full checklist is in
 `docs/contracts/agent-seam.md`.
+
+### DeepSeek Harness (DSH)
+
+DSH is a developer preview, so its image pins `@deepseek-ai/dsh@0.3.0-rc.2`. It is preconfigured for
+the same gateway as OpenCode (`hydra/deepseek-flash` by default).
+
+```bash
+./hydra build dsh
+./hydra run dsh
+./hydra check dsh
+```
+
+DSH refuses wildcard binds and has no `/global/health` route. The backend keeps DSH on loopback and
+forwards port 4096 with `socat`; its compose fragment overrides the healthcheck. State lives in the
+existing config volume at `~/hydr4-data/agent/config/dsh`.
+
+A new browser needs the launch URL. The token changes on every restart:
+
+```bash
+./hydra logs agent | grep 'dsh web:'
+```
+
+Open the printed `http://agent.localhost/?token=...` link. The resulting browser cookie survives
+restarts, so the token is only needed for a new browser.
 
 ---
 

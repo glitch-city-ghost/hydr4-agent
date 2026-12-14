@@ -437,3 +437,46 @@ Only one backend runs at a time. All images can be built in advance with `./hydr
   point because it builds the base first.
 - The runtime contract is defined in `docs/contracts/agent-seam.md` v3.0 and checked by
   `./hydra check`.
+
+---
+
+## ADR-013 — DSH backend: pinned preview, loopback plus socat
+
+**Status:** Accepted.
+
+**Context:**
+DeepSeek Harness (`@deepseek-ai/dsh`) is a developer preview. Its `web` server:
+
+- rejects wildcard bind addresses by design (`--host 0.0.0.0` exits non-zero) and accepts one
+  concrete local address;
+- has no `/global/health` route;
+- authenticates browsers with a per-process launch token in the URL, then a signed cookie.
+
+The agent container is attached to two Docker networks (`agent-net` and `traefik-net`) and publishes
+`127.0.0.1:4096`. Binding DSH to one concrete interface would make it unreachable on the other
+network. Forcing the shared `/global/health` route would require a custom HTTP/WebSocket proxy.
+
+**Decision:**
+- Pin `@deepseek-ai/dsh@0.3.0-rc.2` in its image. Preview releases may change the profile format,
+  CLI flags, or Node engine range; bumping is a deliberate change, unlike OpenCode's `latest`.
+- Keep DSH on `127.0.0.1:3080` and forward the contract port with `socat`:
+  `0.0.0.0:4096 -> 127.0.0.1:3080`. This covers both Docker networks and the published port.
+- Override the healthcheck in `compose/backends/dsh.yaml`: the root must answer any 2xx-4xx. DSH has
+  no health route, so the container health status is the contract; this is the escape hatch already
+  allowed by the seam contract.
+- Store `DSH_HOME` at `/home/agent/.config/dsh`, inside the existing
+  `~/hydr4-data/agent/config` mount, so no extra host directory is needed and switching backends
+  preserves sessions.
+- Supply the gateway provider through the deployment-owned home patch
+  (`configs/backends/dsh/cordis.patch.yml`, copied to `$DSH_HOME/cordis.patch.yml`). UI changes go
+  to the profile patch and are not overwritten.
+- Print the launch URL in the normal logs; `scripts/check.sh` probes port 4096 instead of
+  `/global/health` so it stays backend-agnostic.
+
+**Consequences:**
+- DSH's token changes on every restart. Existing browser cookies survive because the signing key is
+  in `DSH_HOME`; a new browser needs `./hydra logs agent | grep 'dsh web:'`.
+- The `socat` process is a child of the backend process; if it dies, the healthcheck marks the
+  container unhealthy. No supervisor is added.
+- The contract is now v3.1: port 4096 is fixed; `/global/health` is the default health route, and a
+  backend may override its healthcheck when its server cannot serve it.

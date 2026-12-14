@@ -110,7 +110,7 @@ Before the first start, the host provides:
 ## 6. Compliance
 
 `./hydra check` covers: compose config, both containers' health, the running backend label and
-container environment, the agent `/global/health` contract endpoint, the gateway health endpoint,
+container environment, the agent contract port (any HTTP answer on 4096), the gateway health endpoint,
 gateway DNS from the agent, and both `*.localhost` domains through Traefik. It does not touch the
 host proxy or GitHub. GitHub access is operator configuration, not a contract, so the checks below
 are examples: run them only for the credentials you actually mounted.

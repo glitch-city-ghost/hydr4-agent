@@ -1,11 +1,11 @@
 # Agent Seam Contract
 
-**Version:** 3.0
+**Version:** 3.1
 **Status:** Active
 **Scope:** The interface every agent backend must implement.
 
 The agent is an interchangeable container. One backend is active at a time. Each backend has its
-own image, built on a shared runtime base; the runtime interface is identical.
+own image, built on a shared runtime base; the contract below is what they share.
 
 ## 1. Images and files
 
@@ -42,12 +42,17 @@ built in advance with `./hydra build all`, so switching does not rebuild anythin
 |---|---|
 | Service | `agent` |
 | Container name | `hydr4-agent` |
-| Port | `0.0.0.0:4096` |
-| Health endpoint | `GET /global/health` answers 2xx without auth |
+| Port | `4096`, bound on an interface reachable from `agent-net`, `traefik-net`, and the published host port |
+| Health endpoint | Default: `GET /global/health` answers 2xx without auth. A backend whose server cannot serve it overrides its compose healthcheck. |
 | Protocol | HTTP |
 | Lifecycle | `tini` is PID 1; the entrypoint `exec`s the backend script. Do not daemonize. |
 | Exit code | The container exits with the agent's exit code |
 | Runtime label | `org.hydr4.backend=<name>` |
+
+`/global/health` is the default, not a universal route. A backend that cannot serve it (DSH rejects
+wildcard binds and has no health route) must still expose port 4096 and declare its own healthcheck
+in `compose/backends/<name>.yaml`; the container health status is the contract. See the backend
+notes at the end.
 
 `compose/agents.yaml` owns the shared parts of this contract: container name, user, capabilities,
 ports, networks, resource limits, common environment, common mounts, healthcheck, and label. A
@@ -130,8 +135,24 @@ A backend is compliant if:
 
 1. its image contains exactly one script at `/agent/backends/<name>.sh`;
 2. `AGENT_BACKEND` inside the container matches that script;
-3. the agent listens on `0.0.0.0:4096` and answers `GET /global/health` without auth;
+3. the agent answers HTTP on port 4096 and its compose healthcheck passes. The default health route
+   is `GET /global/health` 2xx without auth; an override is allowed only when the backend server
+   cannot serve it;
 4. the process exits non-zero when the agent exits non-zero.
 
-`./hydra check` verifies the label, the container environment, the health endpoint, and that the
-image contains exactly the expected backend script. Log contents are not part of the contract.
+`./hydra check` verifies the label, the container environment, HTTP reachability on port 4096, and
+that the image contains exactly the expected backend script. Log contents are not part of the
+contract.
+
+## 8. Backend notes
+
+| Backend | Bind | Health probe | Auth |
+|---|---|---|---|
+| `opencode` | `0.0.0.0:4096` | `GET /global/health` 2xx | `OPENCODE_PASSWORD` Basic auth |
+| `dsh` | loopback:3080, forwarded by `socat` to `0.0.0.0:4096` | root answers 2xx-4xx | launch-token URL printed at startup; browser cookie |
+
+DSH rejects wildcard bind addresses and has no health route by design. Its backend script starts
+`socat` on the contract port and keeps DSH itself on loopback. The launch token changes on every
+restart; it is printed on the `dsh web:` line in `./hydra logs agent`. Existing browser cookies
+survive restarts because the signing key lives in `DSH_HOME` (host:
+`~/hydr4-data/agent/config/dsh`), so the token is only needed for a new browser.

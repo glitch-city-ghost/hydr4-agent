@@ -5,7 +5,7 @@
 # It checks the obvious stuff only:
 #   - compose config is valid
 #   - containers exist, are running and healthy
-#   - the running agent is the selected backend and exposes /global/health
+#   - the running agent is the selected backend and answers on port 4096
 #   - gateway answers locally
 #   - the agent can resolve the gateway
 #   - Traefik ingress answers
@@ -105,11 +105,16 @@ else
     fail "agent AGENT_BACKEND: ${container_backend:-missing}, expected ${BACKEND}"
 fi
 
-if "${COMPOSE[@]}" exec -T agent curl -fsS -o /dev/null http://127.0.0.1:4096/global/health >/dev/null 2>&1; then
-    ok "agent /global/health"
-else
-    fail "agent /global/health"
-fi
+# The default health route is /global/health, but a backend whose server has no
+# such route overrides its compose healthcheck. Probe the contract port instead:
+# any HTTP answer proves the backend is listening. The container health status
+# above is what proves its own readiness probe passes.
+agent_code=$("${COMPOSE[@]}" exec -T agent curl -s -o /dev/null -w '%{http_code}' \
+    --max-time 5 http://127.0.0.1:4096/ 2>/dev/null | tr -d '\r\n' || true)
+case "$agent_code" in
+    2??|3??|4??) ok "agent :4096 -> ${agent_code}" ;;
+    *)           fail "agent :4096 -> ${agent_code:-no response}" ;;
+esac
 
 # shellcheck disable=SC2016 # $f is expanded inside the container, not here.
 backend_scripts=$("${COMPOSE[@]}" exec -T agent sh -c \

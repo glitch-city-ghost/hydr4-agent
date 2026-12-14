@@ -64,7 +64,7 @@ If the commit is not the one you expected, stop and check Git first.
 [OK]   agent: running, healthy
 [OK]   agent backend label: opencode
 [OK]   agent AGENT_BACKEND: opencode
-[OK]   agent /global/health
+[OK]   agent :4096 -> 200
 [OK]   agent image backend script: opencode.sh
 [OK]   gateway :3001 -> 200
 [OK]   gateway /v1/models -> 200 (JSON list)
@@ -118,6 +118,15 @@ To switch backends without rebuilding:
 ./hydra run opencode       # or another backend name
 ./hydra status
 ```
+
+If the backend is DSH, the Web UI needs its launch URL. The token changes on every restart:
+
+```bash
+./hydra logs agent | grep 'dsh web:'
+```
+
+Open the printed `http://agent.localhost/?token=...` link once per browser. The resulting cookie
+survives restarts.
 
 ---
 
