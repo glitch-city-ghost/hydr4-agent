@@ -14,9 +14,9 @@ kept here for history.
 - **Constraint:** the agent-facing contract must not change: `http://gateway:3001/v1`, bearer `HYDRA_API_KEY`, same model IDs.
 
 ### 2. Implement Agent Seam (AGENT_BACKEND)
-- **Status:** Done.
-- **Context:** `docker/universal-agent/entrypoint.sh` dispatches to `/agent/backends/${AGENT_BACKEND}.sh`. The `opencode` backend is implemented.
-- **Contract:** `docs/contracts/agent-seam.md`.
+- **Status:** Done (2026-12).
+- **Context:** each backend is a separate image built on `hydr4-agent-base`; `compose/backends/<name>.yaml` is selected by `AGENT_BACKEND`. `hydra run/rebuild <name>` switches backends without editing shared files. The `opencode` backend is implemented.
+- **Contract:** `docs/contracts/agent-seam.md` v3.0. See ADR-012.
 
 ### 3. Harden Agent Filesystem (`read_only: true`)
 - **Status:** Pending
@@ -36,7 +36,7 @@ kept here for history.
 
 ### 6. Make the agent port configurable
 - **Status:** Pending
-- **Context:** The agent port is currently written literally as `4096` in several places: `compose/agents.yaml` (`ports`, `healthcheck`, the `traefik.*` label) and `docker/universal-agent/backends/opencode.sh` (`--port 4096`). The contract in `docs/contracts/agent-seam.md` requires any backend to serve on `0.0.0.0:4096`.
+- **Context:** The agent port is currently written literally as `4096` in several places: `compose/agents.yaml` (`ports`, `healthcheck`, the `traefik.*` label) and `docker/agents/opencode/backend.sh` (`--port 4096`). The contract in `docs/contracts/agent-seam.md` requires any backend to serve on `0.0.0.0:4096`.
 - **Goal:** make the port a single variable, `HYDR4_AGENT_HTTP_PORT`, defaulting to `4096`.
   - Define it once in the root `.env`; compose substitutes it into `ports`, the `healthcheck` test, and the agent `environment`.
   - Backend scripts read `HYDR4_AGENT_HTTP_PORT` instead of the literal (`--port "${HYDR4_AGENT_HTTP_PORT}"`).

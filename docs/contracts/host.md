@@ -56,7 +56,7 @@ Persistent state lives in `~/hydr4-data/`, outside the repository:
 |---|---|
 | `~/hydr4-data/gateway/` | `/app/server/data` |
 | `~/hydr4-data/agent/config` | `/home/agent/.config` |
-| `~/hydr4-data/agent/local-share` | `/home/agent/.local/share/opencode` |
+| `~/hydr4-data/agent/local-share` | `/home/agent/.local/share/opencode` (OpenCode; other backends own their state dirs) |
 | `~/hydr4-data/secrets/ssh` | `/home/agent/.ssh` (read-only) |
 | `~/hydr4-data/secrets/github` | `/home/agent/.secrets/github` (read-only) |
 
@@ -109,7 +109,8 @@ Before the first start, the host provides:
 
 ## 6. Compliance
 
-`./hydra check` covers: compose config, both containers' health, the gateway health endpoint,
+`./hydra check` covers: compose config, both containers' health, the running backend label and
+container environment, the agent `/global/health` contract endpoint, the gateway health endpoint,
 gateway DNS from the agent, and both `*.localhost` domains through Traefik. It does not touch the
 host proxy or GitHub. GitHub access is operator configuration, not a contract, so the checks below
 are examples: run them only for the credentials you actually mounted.

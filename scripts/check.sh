@@ -5,6 +5,7 @@
 # It checks the obvious stuff only:
 #   - compose config is valid
 #   - containers exist, are running and healthy
+#   - the running agent is the selected backend and exposes /global/health
 #   - gateway answers locally
 #   - the agent can resolve the gateway
 #   - Traefik ingress answers
@@ -30,6 +31,10 @@ ok()      { printf '%b[OK]%b   %s\n'   "$GREEN"  "$NC" "$*"; }
 fail()    { printf '%b[FAIL]%b %s\n'   "$RED"    "$NC" "$*"; FAILED=$((FAILED + 1)); }
 pending() { printf '%b[WAIT]%b %s\n'   "$YELLOW" "$NC" "$*"; WAITING=$((WAITING + 1)); }
 
+# The CLI argument wins over the environment, and the environment wins over
+# .env. Capture it before sourcing .env for the remaining secrets.
+REQUESTED_BACKEND="${1:-${AGENT_BACKEND:-}}"
+
 # Load secrets without printing them.
 if [ -f .env ]; then
     set -a
@@ -38,7 +43,19 @@ if [ -f .env ]; then
     set +a
 fi
 
-COMPOSE=(docker compose --profile opencode)
+BACKEND="${REQUESTED_BACKEND:-${AGENT_BACKEND:-}}"
+BACKEND="${BACKEND%$'\r'}"
+if [ -z "$BACKEND" ]; then
+    fail "no backend selected (set AGENT_BACKEND in .env or pass one)"
+    exit 1
+fi
+if [ ! -f "compose/backends/${BACKEND}.yaml" ]; then
+    fail "backend '${BACKEND}': no compose fragment"
+    exit 1
+fi
+export AGENT_BACKEND="$BACKEND"
+
+COMPOSE=(docker compose)
 
 # --- 1. Compose config -------------------------------------------------------
 if config_err=$("${COMPOSE[@]}" config --quiet 2>&1); then
@@ -73,7 +90,37 @@ else
     done
 fi
 
-# --- 3. Gateway answers over HTTP --------------------------------------------
+# --- 3. Agent contract -------------------------------------------------------
+running_backend=$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null || true)
+if [ "$running_backend" = "$BACKEND" ]; then
+    ok "agent backend label: ${BACKEND}"
+else
+    fail "agent backend label: ${running_backend:-missing}, expected ${BACKEND}"
+fi
+
+container_backend=$("${COMPOSE[@]}" exec -T agent printenv AGENT_BACKEND 2>/dev/null | tr -d '\r\n' || true)
+if [ "$container_backend" = "$BACKEND" ]; then
+    ok "agent AGENT_BACKEND: ${BACKEND}"
+else
+    fail "agent AGENT_BACKEND: ${container_backend:-missing}, expected ${BACKEND}"
+fi
+
+if "${COMPOSE[@]}" exec -T agent curl -fsS -o /dev/null http://127.0.0.1:4096/global/health >/dev/null 2>&1; then
+    ok "agent /global/health"
+else
+    fail "agent /global/health"
+fi
+
+# shellcheck disable=SC2016 # $f is expanded inside the container, not here.
+backend_scripts=$("${COMPOSE[@]}" exec -T agent sh -c \
+    'for f in /agent/backends/*.sh; do [ -e "$f" ] && basename "$f"; done' 2>/dev/null | tr -d '\r')
+if [ "$backend_scripts" = "${BACKEND}.sh" ]; then
+    ok "agent image backend script: ${BACKEND}.sh"
+else
+    fail "agent image backend scripts: ${backend_scripts:-none} (expected ${BACKEND}.sh)"
+fi
+
+# --- 4. Gateway answers over HTTP --------------------------------------------
 # Any response means the port is served. 000 means no connection at all.
 # Probes /, not a vendor's health route: the endpoint has to survive the
 # gateway being replaced (FreeLLMAPI -> LiteLLM), see docs/contracts/gateway.md.
@@ -86,7 +133,7 @@ else
     fail "gateway :3001 -> no response"
 fi
 
-# --- 4. Gateway model list (local DB only, no provider call) -----------------
+# --- 5. Gateway model list (local DB only, no provider call) -----------------
 if [ -z "${FREELMAPI_UNIFIED_KEY:-}" ]; then
     fail "FREELMAPI_UNIFIED_KEY is not set in .env"
 else
@@ -109,14 +156,14 @@ else
     fi
 fi
 
-# --- 5. Agent -> gateway DNS -------------------------------------------------
+# --- 6. Agent -> gateway DNS -------------------------------------------------
 if "${COMPOSE[@]}" exec -T agent getent hosts gateway >/dev/null 2>&1; then
     ok "agent -> gateway DNS"
 else
     fail "agent -> gateway DNS"
 fi
 
-# --- 6. Traefik ingress ------------------------------------------------------
+# --- 7. Traefik ingress ------------------------------------------------------
 check_ingress() {
     local host=$1
     local code

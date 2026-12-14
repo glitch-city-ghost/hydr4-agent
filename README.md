@@ -68,12 +68,12 @@ graph LR
 
 ## 📂 Repository Structure
 
-*   `compose/` — Modular Docker Compose fragments (`gateway`, `agents`, `network`).
+*   `compose/` — Modular Docker Compose fragments (`gateway`, `agents`, `network`, `backends/`).
 *   `configs/` — Agent backend configs and gateway-specific settings (mounted read-only where needed).
-*   `docker/` — The Universal Agent Dockerfile. One image to rule them all.
+*   `docker/agents/` — One shared base image and one image per agent backend.
 *   `docs/` — Contracts and ADRs (like why the egress proxy address is host-specific).
 *   `workspace/` — **Not** in this repo. The agent's workspace is the sibling directory mounted at `/workspace` (`../../workspace` relative to `compose/`). Keep it clean.
-*   `hydra` — The CLI script. Thin wrapper for `start`, `stop`, `restart`, `rebuild`, `status`, `logs`, `check`, and `cli`.
+*   `hydra` — The CLI script. Thin wrapper for `run`, `start`, `stop`, `restart`, `build`, `rebuild`, `status`, `logs`, `check`, and `cli`.
 *   `WTF_EVERYTHING_BROKE_DOWN_HELP.md` — Open this when everything is on fire. Do not panic. Do not delete `~/hydr4-data`.
 
 ---
@@ -92,15 +92,33 @@ cp .env.example .env
 nano .env # Add FREELMAPI_UNIFIED_KEY, OPENCODE_PASSWORD, etc.
 
 # Awaken the Hydra
-./hydra start
+./hydra run opencode
 
 # Make sure the obvious stuff is alive (no tokens spent)
-./hydra check
+./hydra check opencode
 ```
 
 Open your browser:
 *   **Agent UI:** `http://localhost:4096`
 *   **Gateway Dashboard:** `http://localhost:3001`
+
+---
+
+## 🧩 Agent Backends
+
+One backend runs at a time. Each backend is a separate image built on the shared
+`hydr4-agent-base` image, selected by `AGENT_BACKEND` (or the argument to `./hydra run`):
+
+```bash
+./hydra build all          # build base and every backend image
+./hydra run opencode       # start/switch to OpenCode
+./hydra rebuild opencode   # rebuild base + OpenCode from scratch, then switch
+./hydra status             # show the running backend
+```
+
+Adding another backend means adding `docker/agents/<name>/` and `compose/backends/<name>.yaml`;
+`hydra`, the common compose service, the gateway, and Traefik do not change. The full checklist is in
+`docs/contracts/agent-seam.md`.
 
 ---
 

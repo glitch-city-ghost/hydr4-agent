@@ -9,7 +9,7 @@ Windows host
     ├── Traefik           container, ports 127.0.0.1:80 / :8080, network traefik-net
     ├── Docker network traefik-net
     │   ├── hydr4-gateway :3001           (this repo, FreeLLMAPI -> LiteLLM)
-    │   └── hydr4-agent   :4096           (this repo, OpenCode)
+    │   └── hydr4-agent   :4096           (this repo, one backend image at a time)
     └── Docker network hydr4-agent-net
         └── gateway + agent, internal DNS by service name
 ```
@@ -96,7 +96,21 @@ See ADR-006.
 - **l3rn4-nix**: OS, Docker, mihomo, Traefik. Unaware of hydr4 internals.
 - **gateway**: OpenAI-compatible proxy, provider failover. Must adhere to `docs/contracts/gateway.md`.
 - **agent**: Interchangeable container. Must adhere to `docs/contracts/agent-seam.md`.
-  The image is Debian 12 `bookworm-slim` with Node 24, OpenCode, `gh`, and a build toolchain; `tini` is PID 1. The agent runs as uid 1000; passwordless `sudo` is limited to `apt`/`dpkg`.
+  Each backend is a separate image built on the shared `hydr4-agent-base` image: Debian 12
+  `bookworm-slim`, Node 24, `gh`, a build toolchain, and `tini` as PID 1. The active image is selected
+  by `AGENT_BACKEND`; only one backend runs at a time. The agent runs as uid 1000; passwordless
+  `sudo` is limited to `apt`/`dpkg`.
+
+## Agent backend selection
+
+Every backend is a separate image (`hydr4-agent-<name>:latest`) built from
+`docker/agents/<name>/` on top of `hydr4-agent-base:latest`. The common service lives in
+`compose/agents.yaml`; a small fragment in `compose/backends/<name>.yaml` adds the image, build,
+environment, and state volume.
+
+`AGENT_BACKEND` selects the fragment. `./hydra run <name>` overrides it and replaces the single
+`hydr4-agent` container. `./hydra build all` builds every backend in advance, so switching does not
+rebuild. See ADR-012 and `docs/contracts/agent-seam.md`.
 
 ## Contracts
 

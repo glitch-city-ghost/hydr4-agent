@@ -104,34 +104,26 @@ RUN ARCH="$(dpkg --print-architecture)" \
     && gh --version \
     && rm -rf "/tmp/gh_${GH_VERSION}_linux_${ARCH}" "/tmp/${TARBALL}" /tmp/gh-checksums.txt
 
-# Install OpenCode (CLI). Intentionally unpinned: the operator wants the latest
-# release on every rebuild and accepts manual rollback. The postinstall verifies
-# the binary by running `opencode --version`; isolate and delete its scratch files.
-RUN export HOME=/tmp/opencode-build; \
-    mkdir -p "$HOME"; \
-    npm install -g --no-fund --no-audit @opencode/cli@latest; \
-    opencode --version; \
-    npm cache clean --force; \
-    rm -rf "$HOME" /tmp/opencode /tmp/.bun-* /tmp/node-compile-cache
+# Backend CLIs are installed by the per-backend image (docker/agents/<name>/).
+# This base image only provides the shared runtime they build on.
 
 # GitHub SSH host keys are supplied read-only at runtime via /home/agent/.ssh/known_hosts.
 # Do not ssh-keyscan at build time: that is TOFU and not reproducible.
 
 # Debian has no pre-existing uid 1000 user, so the agent user is created directly.
 # `install -d` chowns only the final component; ancestors it creates stay root-owned.
-# List every XDG parent explicitly so OpenCode can create state/cache at runtime.
+# List every XDG parent explicitly so backends can create state/cache at runtime.
 RUN groupadd --gid 1000 agent \
     && useradd --uid 1000 --gid agent --create-home --shell /bin/bash agent \
-    && install -d -o agent -g agent -m 0755 /tmp/opencode \
     && install -d -o agent -g agent -m 0755 \
         /home/agent/.local \
         /home/agent/.local/bin \
         /home/agent/.local/state \
         /home/agent/.local/share \
-        /home/agent/.local/share/opencode \
         /home/agent/.cache \
         /home/agent/.npm-global \
         /home/agent/.config \
+        /agent/backends \
     && install -d -o agent -g agent -m 0700 /home/agent/.ssh
 
 # The agent stays non-root but can install system packages. Limit sudo to the
@@ -153,8 +145,8 @@ ENV HOME=/home/agent \
     NPM_CONFIG_PREFIX=/home/agent/.npm-global \
     PATH=$PATH:/home/agent/.local/bin:/home/agent/.npm-global/bin
 
-LABEL org.opencontainers.image.title="hydr4-agent" \
-      org.opencontainers.image.description="Universal containerized coding agent for the hydr4 stack" \
+LABEL org.opencontainers.image.title="hydr4-agent-base" \
+      org.opencontainers.image.description="Shared runtime base for hydr4 agent backends" \
       org.opencontainers.image.source="https://github.com/glitch-city-ghost/hydr4-agent" \
       org.opencontainers.image.revision="${GIT_REVISION}"
 
@@ -162,12 +154,9 @@ USER agent
 
 WORKDIR /workspace
 
-# Copy the entrypoint script
+# Copy the shared entrypoint. Backend scripts are added by child images.
 COPY --chown=agent:agent entrypoint.sh /home/agent/entrypoint.sh
 RUN chmod +x /home/agent/entrypoint.sh
-
-COPY --chown=agent:agent backends /agent/backends
-RUN chmod +x /agent/backends/*.sh
 
 # tini is PID 1: it forwards signals and reaps orphaned grandchildren spawned by
 # the agent's shell commands. The entrypoint still execs the backend, so the

@@ -1,45 +1,110 @@
 # Agent Seam Contract
 
-**Version:** 2.0
+**Version:** 3.0
 **Status:** Active
 **Scope:** The interface every agent backend must implement.
 
-The agent is an interchangeable container. Anything that satisfies this contract is a valid backend.
+The agent is an interchangeable container. One backend is active at a time. Each backend has its
+own image, built on a shared runtime base; the runtime interface is identical.
 
-## 1. Inputs
+## 1. Images and files
 
-| | In the repo | In the container |
+| | In the repo | Image |
 |---|---|---|
-| Backend scripts | `docker/universal-agent/backends/` | `/agent/backends/` |
-| Backend configs | `configs/backends/` | `/configs/backends/` |
-| Workspace | sibling `workspace/` | `/workspace` (read/write) |
+| Shared base | `docker/agents/base/` | `hydr4-agent-base:latest` |
+| Backend image | `docker/agents/<name>/` | `hydr4-agent-<name>:latest` |
+| Backend script | `docker/agents/<name>/backend.sh` | `/agent/backends/<name>.sh` |
+| Backend config | `configs/backends/<name>/` | `/configs/backends/<name>/` (read-only) |
+| Compose fragment | `compose/backends/<name>.yaml` | — |
 
-Credential mounts are not part of this contract. The operator supplies whatever the chosen workflow
-needs — an SSH key, a GitHub token, both, or nothing — as read-only mounts or environment. A backend
-must not assume a particular Git provider, account model, remote layout, or permission set.
+The base image provides Debian, Node, Git, `gh`, `tini`, the agent user, the shared entrypoint, and
+the `/agent/backends/` directory. It installs no agent CLI. A backend image installs exactly one agent
+CLI and contains exactly one backend script.
 
-| Environment variable | Meaning |
-|---|---|
-| `AGENT_BACKEND` | Which backend to run: `<name>` selects `/agent/backends/<name>.sh`. |
-| `HYDRA_API_KEY` | Bearer token for the model gateway. The gateway URL is part of the backend config. |
-| `HTTP_PROXY`, `HTTPS_PROXY` | Optional egress proxy for HTTP(S) tools outside the Docker network. |
-| `NO_PROXY` | Comma-separated bypass list: `gateway`, `hydr4-gateway`, `hydr4-agent`, loopback, and GitHub hosts (see `docs/ARCHITECTURE.md`). |
+## 2. Selection
 
-## 2. Outputs
+`AGENT_BACKEND` is the single selector:
+
+```ini
+AGENT_BACKEND=opencode
+```
+
+`./hydra run <name>` overrides it for one command. `compose.yaml` includes the common service from
+`compose/agents.yaml` and exactly one fragment from `compose/backends/${AGENT_BACKEND}.yaml`. There
+are no Compose profiles and no second selector.
+
+Only one backend runs at a time. Switching replaces the `hydr4-agent` container. Images can all be
+built in advance with `./hydra build all`, so switching does not rebuild anything.
+
+## 3. Runtime contract
 
 | | Requirement |
 |---|---|
-| Port | Serve on `0.0.0.0:4096` |
-| Health endpoint | `GET /global/health` answers 2xx (authenticate if the backend requires it) |
+| Service | `agent` |
+| Container name | `hydr4-agent` |
+| Port | `0.0.0.0:4096` |
+| Health endpoint | `GET /global/health` answers 2xx without auth |
 | Protocol | HTTP |
-| Lifecycle | `tini` is PID 1; the backend `exec`s the agent as its foreground child. Do not daemonize. |
+| Lifecycle | `tini` is PID 1; the entrypoint `exec`s the backend script. Do not daemonize. |
 | Exit code | The container exits with the agent's exit code |
+| Runtime label | `org.hydr4.backend=<name>` |
 
-That is the whole contract. Configuration format, CLI flags, and log output are the backend's
-business. Other containers reach the agent as `hydr4-agent:4096` on `traefik-net` and
-`hydr4-agent-net`.
+`compose/agents.yaml` owns the shared parts of this contract: container name, user, capabilities,
+ports, networks, resource limits, common environment, common mounts, healthcheck, and label. A
+backend fragment adds only its image, build, backend-specific environment, state volume, and an
+optional healthcheck override.
 
-## 3. Host access is a debug fallback
+## 4. Inputs
+
+| Variable | Meaning |
+|---|---|
+| `AGENT_BACKEND` | Backend name. Matches the image and the single script in `/agent/backends/`. |
+| `HYDRA_API_KEY` | Bearer token for the model gateway. |
+| `HTTP_PROXY`, `HTTPS_PROXY` | Optional egress proxy for HTTP(S) tools outside the Docker network. |
+| `NO_PROXY` | Comma-separated bypass list: `gateway`, `hydr4-gateway`, `hydr4-agent`, loopback, and GitHub hosts. |
+
+Common mounts are declared once in `compose/agents.yaml`: `/workspace`, `/configs`, `~/.config`, the
+SSH key, and the GitHub token. A backend owns its state directory under `~/hydr4-data/agent/`, for
+example `local-share` for OpenCode.
+
+Credential mounts are not part of this contract. The operator supplies whatever the chosen workflow
+needs. A backend must not assume a particular Git provider, account model, remote layout, or
+permission set.
+
+## 5. Backend package checklist
+
+A new backend consists of:
+
+1. `docker/agents/<name>/Dockerfile`:
+   - `FROM hydr4-agent-base:latest`;
+   - install the agent CLI;
+   - copy `backend.sh` to `/agent/backends/<name>.sh`;
+   - set `LABEL org.hydr4.backend="<name>"`;
+   - finish as `USER agent`.
+2. `docker/agents/<name>/backend.sh`:
+   - create any backend-owned scratch directories;
+   - export the config path the CLI expects;
+   - end with `exec <agent> ...`; do not daemonize.
+3. `compose/backends/<name>.yaml`:
+   - fixed `image: hydr4-agent-<name>:latest`;
+   - `build.context` and `dockerfile` for the backend image;
+   - backend-specific environment and state volume;
+   - healthcheck override only if the standard `/global/health` check is not usable.
+4. `configs/backends/<name>/` if the backend needs configuration.
+5. `AGENT_BACKEND=<name>` in `.env` when it should be the default.
+
+After that:
+
+```bash
+./hydra build <name>
+./hydra run <name>
+./hydra check <name>
+```
+
+No changes are required to `hydra`, `compose.yaml`, `compose/agents.yaml`,
+`compose/gateway.yaml`, `scripts/check.sh`, or the host Traefik routes.
+
+## 6. Host access is a debug fallback
 
 The agent is served to the host by Traefik (`http://agent.localhost` → `hydr4-agent:4096` on
 `traefik-net`). That is the supported path.
@@ -53,8 +118,20 @@ ports:
 
 This loopback binding is a **debug fallback only**. It exists so that the stack can be reached
 directly at `http://127.0.0.1:4096` when Traefik is down, misconfigured, or not started, and it is
-used by the check scripts. It is not part of the contract, it is not exposed to the network, and
-no backend may depend on it.
+used by the check scripts. It is not part of the contract, it is not exposed to the network, and no
+backend may depend on it.
 
 It is expected to be removed once container-to-container access through Traefik is the only
 supported path. See `docs/ROADMAP.md` (last item, lowest priority).
+
+## 7. Compliance
+
+A backend is compliant if:
+
+1. its image contains exactly one script at `/agent/backends/<name>.sh`;
+2. `AGENT_BACKEND` inside the container matches that script;
+3. the agent listens on `0.0.0.0:4096` and answers `GET /global/health` without auth;
+4. the process exits non-zero when the agent exits non-zero.
+
+`./hydra check` verifies the label, the container environment, the health endpoint, and that the
+image contains exactly the expected backend script. Log contents are not part of the contract.

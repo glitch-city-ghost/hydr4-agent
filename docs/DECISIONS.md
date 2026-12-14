@@ -89,7 +89,7 @@ destinations; the host is the trust boundary.
 The base image `node:22-slim` comes with a pre-existing `node` user that occupies UID 1000. Our Dockerfile originally created an `agent` user, which received UID 1001. However, the `compose.yaml` runs the container as `user: "1000:1000"`. This UID mismatch caused `Permission denied` errors when trying to write to volumes or bind mounts.
 
 **Decision:**
-Modify `docker/universal-agent/Dockerfile` to explicitly align the internal UID with the host:
+Modify the agent image Dockerfile (now `docker/agents/base/Dockerfile`) to explicitly align the internal UID with the host:
 1. Remove the default user: `RUN userdel -r node || true`
 2. Create the `agent` user with explicit UID 1000: `RUN useradd -u 1000 -U -m -s /bin/bash agent`
 3. Set ownership of home directories before switching users.
@@ -197,7 +197,7 @@ Alternatives considered:
   rotation becomes a problem.
 
 **Decision:**
-Ship the official GitHub CLI (`gh`) in `docker/universal-agent`, pinned by `ARG GH_VERSION` and
+Ship the official GitHub CLI (`gh`) in the agent base image (`docker/agents/base`), pinned by `ARG GH_VERSION` and
 verified against the release checksum. Authenticate it only from an optional read-only token file
 mounted at `/home/agent/.secrets/github/token` and exported as `GH_TOKEN` by `entrypoint.sh`.
 
@@ -385,3 +385,55 @@ we did not control. The agent also had no build toolchain, no init process, and 
   Docker's default capability set.
 - Programs that refuse to run as root still work normally: the agent is uid 1000 unless it explicitly
   invokes `sudo` for package management.
+
+**Amendment (2026-12):** The base image no longer installs OpenCode. The OpenCode backend image
+(`docker/agents/opencode/Dockerfile`) installs it on top; the rest of this ADR still applies to the
+base. See ADR-012.
+
+---
+
+## ADR-012 — One image per agent backend on a shared base
+
+**Status:** Accepted.
+
+**Context:**
+`hydra` was a thin wrapper, but the agent backend had already leaked into shared infrastructure:
+`hydra` hardcoded `--profile opencode`, `compose/agents.yaml` carried OpenCode environment, state
+volume, and healthcheck, and the Dockerfile installed only OpenCode. Adding another backend meant
+editing the wrapper, the common compose service, and the only Dockerfile.
+
+Two alternatives were rejected:
+
+- **One image with `ARG AGENT_BACKEND` and conditional `RUN` steps.** The image contents would vary
+  by build argument, cache behavior would be hard to reason about, and each backend would still be
+  coupled to the shared Dockerfile.
+- **Separate Compose services per backend.** That breaks the single `agent` service name used by
+  `logs`, `exec`, and the runtime contract, and reintroduces a second selector next to
+  `AGENT_BACKEND`.
+
+**Decision:**
+Each backend is a separate image built from its own Dockerfile on top of the shared
+`hydr4-agent-base:latest` image:
+
+- `docker/agents/base/` — OS, Node, Git, `gh`, `tini`, user, entrypoint, `/agent/backends/`;
+- `docker/agents/<name>/` — one backend CLI and one `backend.sh`;
+- `compose/agents.yaml` — the common runtime contract and the single `agent` service;
+- `compose/backends/<name>.yaml` — fixed image tag, build context, backend environment, state volume;
+- `compose.yaml` — merges the common service with the fragment selected by `AGENT_BACKEND`;
+- `hydra` — builds the base before the selected backend, and supports `build`, `run`, `rebuild`, and
+  `status` with an optional backend name.
+
+Only one backend runs at a time. All images can be built in advance with `./hydra build all`.
+
+**Consequences:**
+- `hydra` contains no backend names; it discovers backends from `docker/agents/*/` and
+  `compose/backends/*.yaml`.
+- Adding a backend requires a Dockerfile, a `backend.sh`, a compose fragment, and optionally a config
+  directory. It does not require editing the wrapper, the common service, the gateway, or Traefik.
+- `hydra rebuild <name>` rebuilds the shared base with `--no-cache` as well, so a base change
+  propagates. `./hydra build all` builds every backend image without starting anything.
+- Old backend images remain on disk until pruned; tags are stable (`hydr4-agent-<name>:latest`).
+- `docker compose` used directly requires the base image to exist. `./hydra` is the supported entry
+  point because it builds the base first.
+- The runtime contract is defined in `docs/contracts/agent-seam.md` v3.0 and checked by
+  `./hydra check`.

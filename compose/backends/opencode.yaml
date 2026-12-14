@@ -1,0 +1,15 @@
+services:
+  agent:
+    # Fixed image and build target: this fragment is only selected when
+    # AGENT_BACKEND=opencode. Nothing here is chosen by a build argument.
+    image: hydr4-agent-opencode:latest
+    build:
+      context: ../docker/agents/opencode
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: hydr4-agent-base:latest
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    environment:
+      - OPENCODE_PASSWORD=${OPENCODE_PASSWORD}
+    volumes:
+      - ~/hydr4-data/agent/local-share:/home/agent/.local/share/opencode

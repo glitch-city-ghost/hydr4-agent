@@ -1,9 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 
-# OpenCode uses this scratch directory. Recreate it when /tmp is fresh or tmpfs.
-mkdir -p /tmp/opencode
-
 # --- Git Identity Setup ---
 # Use a path inside the mounted .config folder so settings persist
 export GIT_CONFIG_GLOBAL="/home/agent/.config/.gitconfig"
@@ -69,7 +66,9 @@ else
 fi
 
 if [ -z "${AGENT_BACKEND:-}" ]; then
-    echo "❌ AGENT_BACKEND is not set. Available: opencode."
+    AVAILABLE="$(find /agent/backends -maxdepth 1 -type f -name '*.sh' -printf '%f\n' 2>/dev/null \
+        | sed 's/\.sh$//' | sort | paste -sd, -)"
+    echo "❌ AGENT_BACKEND is not set. Available: ${AVAILABLE:-none}."
     exit 1
 fi
 
