@@ -15,7 +15,7 @@ Usage: ./hydra <command> [args]
   run [backend]         Build if needed and start the selected backend
   start [backend]       Alias for run
   stop                  Stop the stack
-  restart [backend]     Recreate containers without rebuilding
+  restart [backend]     Recreate containers without rebuilding (defaults to the running backend)
   build [backend|all]   Build base and backend image(s), do not start
   rebuild [backend|all] Rebuild image(s) from scratch
   status                Show containers, backend, current commit, and working tree
@@ -23,6 +23,9 @@ Usage: ./hydra <command> [args]
   check [backend]       Shallow, read-only health check (no model calls, no tokens)
   web                   Print the Agent UI URL
   cli                   Open a shell inside the agent container
+
+start, restart, and per-backend rebuild finish by running the same shallow
+health check as './hydra check'.
 
 Available backends: ${available:-none}
 

@@ -31,9 +31,21 @@ ok()      { printf '%b[OK]%b   %s\n'   "$GREEN"  "$NC" "$*"; }
 fail()    { printf '%b[FAIL]%b %s\n'   "$RED"    "$NC" "$*"; FAILED=$((FAILED + 1)); }
 pending() { printf '%b[WAIT]%b %s\n'   "$YELLOW" "$NC" "$*"; WAITING=$((WAITING + 1)); }
 
-# The CLI argument wins over the environment, and the environment wins over
-# .env. Capture it before sourcing .env for the remaining secrets.
-REQUESTED_BACKEND="${1:-${AGENT_BACKEND:-}}"
+# Capture the backend before sourcing .env for the remaining secrets. An
+# explicit argument wins, then the running container's backend, then the
+# caller's environment, then the .env default. This keeps `./hydra check` on the
+# stack that is actually running.
+REQUESTED_BACKEND="${1:-}"
+if [ -z "$REQUESTED_BACKEND" ]; then
+    detected_backend="$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null | tr -d '\r\n' || true)"
+    case "$detected_backend" in
+        ""|"<no value>") ;;
+        *) REQUESTED_BACKEND="$detected_backend" ;;
+    esac
+fi
+if [ -z "$REQUESTED_BACKEND" ]; then
+    REQUESTED_BACKEND="${AGENT_BACKEND:-}"
+fi
 
 # Load secrets without printing them.
 if [ -f .env ]; then

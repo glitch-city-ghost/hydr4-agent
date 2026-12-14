@@ -20,7 +20,7 @@ case "${1:-}" in
         build_backend "$AGENT_BACKEND" --no-cache
         "${COMPOSE[@]}" pull --ignore-pull-failures gateway
         "${COMPOSE[@]}" up -d --force-recreate --wait --wait-timeout "$WAIT_TIMEOUT" --remove-orphans
-        echo -e "${GREEN}Done.${NC}"
-        echo -e "Run ${GREEN}./hydra check ${AGENT_BACKEND}${NC} to verify the obvious stuff."
+        print_summary
+        run_check
         ;;
 esac

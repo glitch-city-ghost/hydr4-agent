@@ -77,6 +77,35 @@ select_backend() {
     export AGENT_BACKEND="$requested"
 }
 
+# Backend label of the running agent container, or empty when there is none.
+running_backend() {
+    local label
+    label="$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null | tr -d '\r\n' || true)"
+    case "$label" in
+        ""|"<no value>") return 0 ;;
+    esac
+    printf '%s\n' "$label"
+}
+
+# Resolve the backend for commands that act on the current stack. An explicit
+# argument wins, then the running container, then the caller's environment, then
+# the .env default. This keeps `restart` on the backend that is running even
+# when .env names another one.
+select_current_backend() {
+    local requested="${1:-}"
+    if [ -z "$requested" ]; then
+        requested="$(running_backend)"
+    fi
+    if [ -z "$requested" ]; then
+        requested="${AGENT_BACKEND:-}"
+    fi
+    if [ -z "$requested" ]; then
+        requested="$(dotenv_backend)"
+    fi
+    require_backend "$requested"
+    export AGENT_BACKEND="$requested"
+}
+
 image_for() {
     printf 'hydr4-agent-%s:latest\n' "$1"
 }
@@ -143,4 +172,17 @@ build_all() {
     for name in "${backends[@]}"; do
         build_backend "$name" "$cache"
     done
+}
+
+print_summary() {
+    echo -e "${GREEN}Done.${NC}"
+    echo -e "• Agent UI:   http://agent.localhost"
+    echo -e "• Gateway UI: http://api.localhost"
+    echo -e "• Backend:    ${AGENT_BACKEND}"
+}
+
+run_check() {
+    echo
+    echo -e "${YELLOW}Running health check...${NC}"
+    bash "$HYDRA_ROOT/scripts/hydra/check.sh" "$AGENT_BACKEND"
 }

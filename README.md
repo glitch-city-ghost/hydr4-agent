@@ -94,7 +94,7 @@ nano .env # Add FREELMAPI_UNIFIED_KEY, OPENCODE_PASSWORD, etc.
 # Awaken the Hydra
 ./hydra run opencode
 
-# Make sure the obvious stuff is alive (no tokens spent)
+# The shallow check also runs after start/restart; rerun it any time:
 ./hydra check opencode
 ```
 
@@ -120,6 +120,10 @@ One backend runs at a time. Each backend is a separate image built on the shared
 Adding another backend means adding `docker/agents/<name>/` and `compose/backends/<name>.yaml`;
 `hydra`, the common compose service, the gateway, and Traefik do not change. The full checklist is in
 `docs/contracts/agent-seam.md`.
+
+`./hydra restart` without a backend recreates the backend that is currently running; pass a name to
+switch. `start`, `restart`, and per-backend `rebuild` finish with the same shallow health check as
+`./hydra check`.
 
 ### DeepSeek Harness (DSH)
 
