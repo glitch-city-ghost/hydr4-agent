@@ -7,6 +7,11 @@ set -euo pipefail
 export DSH_HOME="${DSH_HOME:-/home/agent/.config/dsh}"
 mkdir -p "$DSH_HOME"
 
+# DSH uses the invoking directory as its default filesystem location. Every
+# backend shares the single /workspace bind mount; do not remount it under
+# $HOME, since DSH persists absolute workspace paths in session state.
+cd /workspace
+
 # Deployment-owned provider config. DSH writes UI changes to the profile patch,
 # not this home patch, so recopying it on every boot is safe. A missing file is
 # a packaging error: fail here instead of starting a backend with no provider.

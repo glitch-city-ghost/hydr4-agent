@@ -72,6 +72,11 @@ Common mounts are declared once in `compose/agents.yaml`: `/workspace`, `/config
 SSH key, and the GitHub token. A backend owns its state directory under `~/hydr4-data/agent/`, for
 example `local-share` for OpenCode.
 
+`/workspace` is the canonical workspace path for every backend: it is a host bind mount, not part
+of the image, and the base image sets `WORKDIR /workspace`. Session and workspace state stores
+absolute paths, so do not remount it elsewhere (for example under `$HOME`); that would strand
+existing chats when switching or migrating.
+
 Credential mounts are not part of this contract. The operator supplies whatever the chosen workflow
 needs. A backend must not assume a particular Git provider, account model, remote layout, or
 permission set.

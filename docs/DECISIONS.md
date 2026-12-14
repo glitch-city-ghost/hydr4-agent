@@ -480,3 +480,32 @@ network. Forcing the shared `/global/health` route would require a custom HTTP/W
   container unhealthy. No supervisor is added.
 - The contract is now v3.1: port 4096 is fixed; `/global/health` is the default health route, and a
   backend may override its healthcheck when its server cannot serve it.
+
+---
+
+## ADR-014 — Workspace stays mounted at /workspace
+
+**Status:** Accepted.
+
+**Context:**
+DSH's Web UI starts its directory picker in `$HOME`, and a fresh home has no selected workspace. A
+tempting fix is to mount the host workspace at `/home/agent/workspace` (or add a symlink) so it is
+closer to the picker. Agent backends do not share a single workspace lookup directory: CLI agents
+use the process cwd, while web UIs may browse from `$HOME`. DSH uses the invoking directory as its
+default filesystem location but persists the chosen workspace by canonical absolute path in
+`DSH_HOME`.
+
+**Decision:**
+- Keep one canonical workspace bind mount at `/workspace`, declared once in `compose/agents.yaml`.
+- Start every backend with `/workspace` as cwd; the base image sets `WORKDIR /workspace`, and DSH's
+  backend script also `cd`s there explicitly.
+- Keep `$HOME` for agent config, credentials, and tool state. Do not add a second mount at
+  `/home/agent/workspace`; if a shortcut is ever needed, a symlink to `/workspace` is enough, since
+  DSH canonicalizes it back to `/workspace`.
+
+**Consequences:**
+- OpenCode and DSH refer to the same files by the same path, so switching backends does not split
+  session/workspace history.
+- DSH needs one first-use selection of `/workspace`; the choice persists in the config volume.
+- Moving the mount later would strand existing session headers and workspace records, which store
+  absolute paths. Treat `/workspace` as part of the persistent contract.
