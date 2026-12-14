@@ -154,7 +154,12 @@ The key rule: **an explicit choice wins over the current stack; the current stac
 
 Commands are thin compositions of shared steps. No command should reimplement another.
 
-| Step | Behavior |
+The shared steps are shell functions in the Hydra library, not user-facing scripts. A command
+script parses its own arguments, calls the steps in order, and exits; it does not `exec` another
+command script. That keeps output, flags, and exit codes under the calling command's control and
+avoids resolving the backend or printing the summary twice.
+
+| Primitive (function) | Behavior |
 |---|---|
 | `resolve_backend [arg]` | Apply the precedence from §3 and validate the backend files. |
 | `build_images X [--no-cache]` | Build the shared base and backend X. Docker cache unless `--no-cache`. |
