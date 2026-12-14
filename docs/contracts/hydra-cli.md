@@ -191,7 +191,172 @@ No image is built until a command that needs it runs. Never hardcode a fallback 
 - The workspace mount is the canonical `/workspace` for every backend (see ADR-014).
 - `AGENT_BACKEND` remains the single selector; there is no second backend variable.
 
-## 8. Implementation plan
+## 8. Diagrams
+
+Mermaid renders in GitHub, GitLab, and most Markdown previews. The ASCII block is the same model
+for terminals and plain editors.
+
+### 8.1 Quick reference (ASCII)
+
+```text
+./hydra <command> [backend]
+  |
+  +-- build all / rebuild all / web / help
+  |     -> no single-backend resolution; run the command directly
+  |
+  +-- every other command
+        -> resolve backend:
+           CLI argument > process env AGENT_BACKEND
+             > existing hydr4-agent label > .env AGENT_BACKEND
+             > error with available backends
+        |
+        +-- run / start
+        |     build base/backend if missing
+        |     compose up -d --wait --remove-orphans
+        |     summary -> shallow check
+        |
+        +-- restart
+        |     image must exist (no build)
+        |     compose up -d --force-recreate --wait --remove-orphans
+        |     summary -> shallow check
+        |
+        +-- rebuild <backend>
+        |     build base + backend --no-cache
+        |     compose pull gateway
+        |     compose up -d --force-recreate --wait --remove-orphans
+        |     summary -> shallow check
+        |
+        +-- build [backend] / rebuild all
+        |     build only; no start, no check
+        |
+        +-- stop
+        |     no stack -> "No stack is running.", exit 0
+        |     otherwise compose down --remove-orphans
+        |
+        +-- status
+        |     read-only report; exit 0 even with no stack
+        |
+        +-- logs / cli
+        |     no stack -> "No stack is running.", exit 1
+        |     otherwise compose logs / compose exec
+        |
+        +-- check
+              read-only checks; exit 0 pass, 1 fail or pending
+```
+
+### 8.2 Backend resolution flowchart
+
+```mermaid
+flowchart TD
+    START["hydra command with optional backend"] --> NEED{"Needs one backend?"}
+    NEED -->|No, build all, rebuild all, web, help| DIRECT["Run command directly"]
+    NEED -->|Yes| ARG{"Backend argument?"}
+    ARG -->|Yes| C1["Candidate = argument"]
+    ARG -->|No| ENV{"AGENT_BACKEND in process env?"}
+    ENV -->|Yes| C2["Candidate = env value"]
+    ENV -->|No| CUR{"hydr4-agent exists with backend label?"}
+    CUR -->|Yes| C3["Candidate = org.hydr4.backend label"]
+    CUR -->|No| DOT{"AGENT_BACKEND in .env?"}
+    DOT -->|Yes| C4["Candidate = .env value"]
+    DOT -->|No| ERR["Error: list available backends<br/>exit 1"]
+    C1 --> VALID{"Dockerfile, backend.sh and<br/>compose fragment exist?"}
+    C2 --> VALID
+    C3 --> VALID
+    C4 --> VALID
+    VALID -->|No| ERR2["Error: unknown backend<br/>list available, exit 1"]
+    VALID -->|Yes| EXPORT["Export AGENT_BACKEND<br/>and run command"]
+```
+
+### 8.3 Start, restart, rebuild, build flowchart
+
+```mermaid
+flowchart TD
+    RES["Resolved backend X"] --> CMD{"Command"}
+    CMD -->|run or start| HAS{"hydr4-agent-X image exists?"}
+    HAS -->|No| BASE{"Base image exists?"}
+    BASE -->|No| BB["Build base"]
+    BASE -->|Yes| BI["Build backend X"]
+    BB --> BI
+    BI --> UP["compose up -d --wait --remove-orphans"]
+    HAS -->|Yes| UP
+    UP --> PRINT["Print summary"]
+
+    CMD -->|restart| RHAS{"hydr4-agent-X image exists?"}
+    RHAS -->|No| RERR["Error: image missing<br/>hint run/build, exit 1"]
+    RHAS -->|Yes| RUP["compose up -d --force-recreate --wait --remove-orphans"]
+    RUP --> PRINT
+
+    CMD -->|rebuild X| RB["Build base + X --no-cache"]
+    RB --> PULL["compose pull gateway"]
+    PULL --> RUP2["compose up -d --force-recreate --wait --remove-orphans"]
+    RUP2 --> PRINT
+
+    PRINT --> CHK["Run shallow check X"]
+    CHK --> EXITOK{"Check exit 0?"}
+    EXITOK -->|Yes| ZERO["exit 0"]
+    EXITOK -->|No| ONE["exit 1<br/>containers stay up"]
+
+    CMD -->|build X| BLD["Build base + X"]
+    BLD --> NOSTART["exit 0, no start, no check"]
+
+    CMD -->|build all or rebuild all| ALL["Build base + every backend<br/>--no-cache for rebuild all"]
+    ALL --> NOSTART
+```
+
+### 8.4 Current-stack commands flowchart
+
+```mermaid
+flowchart TD
+    START["hydra command"] --> CMD{"Command"}
+    CMD -->|status| STAT["Best-effort read-only report:<br/>running label, default, commit, tree, images<br/>exit 0"]
+    CMD -->|stop, logs, cli or check| RES["Resolve backend X<br/>(argument > env > container > .env)"]
+
+    RES -->|stop| ST{"Container exists or<br/>backend resolvable?"}
+    ST -->|No| STNO["Print No stack is running.<br/>exit 0"]
+    ST -->|Yes| STDO["compose down --remove-orphans<br/>exit 0"]
+
+    RES -->|logs| LOG{"Stack exists?"}
+    LOG -->|No| LOGNO["Error: No stack is running.<br/>exit 1"]
+    LOG -->|Yes| LOGDO["compose logs -f --tail=100 args"]
+
+    RES -->|cli| CLI{"Stack exists?"}
+    CLI -->|No| CLINO["Error: No stack is running.<br/>exit 1"]
+    CLI -->|Yes| CLIDO["compose exec agent bash"]
+
+    RES -->|check| CHK["Read-only checks<br/>exit 0 pass or 1 fail/pending"]
+```
+
+### 8.5 Stack lifecycle state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> NoContainer
+    NoContainer: No hydr4-agent container
+    NoContainer --> Running: run/start (build images if missing)
+    NoContainer --> Running: restart (image must exist)
+    NoContainer --> Running: rebuild backend
+    NoContainer --> NoContainer: stop (no-op)
+    NoContainer --> NoContainer: build (images only)
+
+    Running: Running container, label records backend
+    Running --> Running: run/start same backend (build if missing)
+    Running --> Running: restart (no build)
+    Running --> Running: build backend (no restart)
+    Running --> Switching: run/start another backend
+    Running --> Rebuilding: rebuild backend
+    Running --> NoContainer: stop (down)
+    Running --> Stopped: docker stop (external)
+    Running --> Checking: automatic after start/restart/rebuild
+
+    Stopped --> Running: run/start/restart
+    Stopped --> NoContainer: stop (down)
+
+    Switching --> Running: up --wait + check
+    Rebuilding --> Running: build + up --wait + check
+    Checking --> Running: check pass or fail, containers stay up
+```
+
+## 9. Implementation plan
 
 Gaps between the current implementation and this design:
 
