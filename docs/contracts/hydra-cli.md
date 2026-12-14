@@ -150,7 +150,38 @@ The key rule: **an explicit choice wins over the current stack; the current stac
   (`http://localhost:4096`). It does not inspect the backend; DSH token URLs stay in the logs.
 - `help` prints usage, command descriptions, selection precedence, and available backends.
 
-## 5. Missing images and missing selection
+## 5. Composition
+
+Commands are thin compositions of shared steps. No command should reimplement another.
+
+| Step | Behavior |
+|---|---|
+| `resolve_backend [arg]` | Apply the precedence from §3 and validate the backend files. |
+| `build_images X [--no-cache]` | Build the shared base and backend X. Docker cache unless `--no-cache`. |
+| `build_all [--no-cache]` | Build the shared base and every discovered backend. |
+| `ensure_images X` | `build_images X` only if the base or backend X image is missing. |
+| `require_image X` | Fail with a hint if backend X's image is missing. Never builds. |
+| `start_stack X [--force-recreate]` | `compose up -d --wait --remove-orphans`; add `--force-recreate` when requested. |
+| `pull_gateway` | `compose pull --ignore-pull-failures gateway`. |
+| `finish X` | Print the common summary and run the shallow check for X. |
+
+| Command | Composition |
+|---|---|
+| `build X` | `build_images X` |
+| `build all` | `build_all` |
+| `run X` / `start X` | `ensure_images X` → `start_stack X` → `finish X` |
+| `restart X` | `require_image X` → `start_stack X --force-recreate` → `finish X` |
+| `rebuild X` | `build_images X --no-cache` → `pull_gateway` → `start_stack X --force-recreate` → `finish X` |
+| `rebuild all` | `build_all --no-cache` |
+| `stop` | `compose down --remove-orphans` |
+| `check` | read-only checks |
+
+`rebuild X` is therefore `build X` with `--no-cache`, followed by a forced start and the standard
+finish (summary + check), plus a gateway refresh. `build` is the image-building primitive and
+deliberately does not touch running containers. `rebuild all` is build-only because only one backend
+can run at a time; it refreshes every image and leaves the current stack alone.
+
+## 6. Missing images and missing selection
 
 No image is built until a command that needs it runs. Never hardcode a fallback backend in `hydra`.
 
@@ -162,7 +193,7 @@ No image is built until a command that needs it runs. Never hardcode a fallback 
 
 `stop` and `status` do not require an image. `check`, `logs`, and `cli` fail when there is no stack.
 
-## 6. Output and exits
+## 7. Output and exits
 
 - `run`, `start`, `restart`, and per-backend `rebuild` print the same summary:
 
@@ -181,7 +212,7 @@ No image is built until a command that needs it runs. Never hardcode a fallback 
   remain running.
 - Errors go to stderr; normal progress goes to stdout.
 
-## 7. Invariants
+## 8. Invariants
 
 - `hydra` is a thin Docker Compose wrapper. It does not touch Git, data, or secrets.
 - `hydra` contains no backend names; available backends are discovered from
@@ -191,12 +222,12 @@ No image is built until a command that needs it runs. Never hardcode a fallback 
 - The workspace mount is the canonical `/workspace` for every backend (see ADR-014).
 - `AGENT_BACKEND` remains the single selector; there is no second backend variable.
 
-## 8. Diagrams
+## 9. Diagrams
 
 Mermaid renders in GitHub, GitLab, and most Markdown previews. The ASCII block is the same model
 for terminals and plain editors.
 
-### 8.1 Quick reference (ASCII)
+### 9.1 Quick reference (ASCII)
 
 ```text
 ./hydra <command> [backend]
@@ -244,7 +275,7 @@ for terminals and plain editors.
               read-only checks; exit 0 pass, 1 fail or pending
 ```
 
-### 8.2 Backend resolution flowchart
+### 9.2 Backend resolution flowchart
 
 ```mermaid
 flowchart TD
@@ -267,7 +298,7 @@ flowchart TD
     VALID -->|Yes| EXPORT["Export AGENT_BACKEND<br/>and run command"]
 ```
 
-### 8.3 Start, restart, rebuild, build flowchart
+### 9.3 Start, restart, rebuild, build flowchart
 
 ```mermaid
 flowchart TD
@@ -303,7 +334,7 @@ flowchart TD
     ALL --> NOSTART
 ```
 
-### 8.4 Current-stack commands flowchart
+### 9.4 Current-stack commands flowchart
 
 ```mermaid
 flowchart TD
@@ -326,7 +357,7 @@ flowchart TD
     RES -->|check| CHK["Read-only checks<br/>exit 0 pass or 1 fail/pending"]
 ```
 
-### 8.5 Stack lifecycle state diagram
+### 9.5 Stack lifecycle state diagram
 
 ```mermaid
 stateDiagram-v2
@@ -356,10 +387,12 @@ stateDiagram-v2
     Checking --> Running: check pass or fail, containers stay up
 ```
 
-## 9. Implementation plan
+## 10. Implementation plan
 
 Gaps between the current implementation and this design:
 
+- Factor the shared steps (`build_images`, `start_stack`, `finish`, `require_image`, `pull_gateway`)
+  and make `run`/`start`/`restart`/`rebuild` compose them instead of repeating the sequence.
 - Collapse `select_backend` and `select_current_backend` into one resolver with precedence
   `argument > environment > existing container label > .env`, and use it for all single-backend
   commands (`run`, `start`, `restart`, `build`, `rebuild`, `stop`, `logs`, `status`, `check`, `cli`).
