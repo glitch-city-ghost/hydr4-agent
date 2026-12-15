@@ -50,7 +50,7 @@ Run these three, in this order:
 
 ### `status` tells you where you are
 
-It shows what state each container is in, which commit is deployed, and whether the working tree is clean.
+It shows what state each container is in, which backend is running, which commit is deployed, and whether the working tree is clean.
 
 If the commit is not the one you expected, stop and check Git first.
 
@@ -62,8 +62,12 @@ If the commit is not the one you expected, stop and check Git first.
 [OK]   compose config
 [OK]   gateway: running, healthy
 [OK]   agent: running, healthy
-[OK]   gateway /healthz -> 200
-[OK]   gateway /v1/models -> 200
+[OK]   agent backend label: opencode
+[OK]   agent AGENT_BACKEND: opencode
+[OK]   agent :4096 -> 200
+[OK]   agent image backend script: opencode.sh
+[OK]   gateway :3001 -> 200
+[OK]   gateway /v1/models -> 200 (JSON list)
 [OK]   agent -> gateway DNS
 [OK]   api.localhost -> 200
 [OK]   agent.localhost -> 200
@@ -88,7 +92,7 @@ Read the last 100 lines. The answer is usually there.
 ## 🧭 Scenario 1: A Container Is Down
 
 ```bash
-./hydra start
+./hydra run
 ```
 
 If it was already running but misbehaving:
@@ -97,13 +101,38 @@ If it was already running but misbehaving:
 ./hydra restart
 ```
 
+Without a backend name, `run`/`start`/`restart` keep the backend that is currently running (it
+reads the `hydr4-agent` container label), not the `.env` default. Pass a name to switch.
+
 If the image itself is suspect, or `restart` did not help:
 
 ```bash
 ./hydra rebuild
 ```
 
-`rebuild` builds the agent from scratch (`--no-cache`), pulls the pinned gateway image, and recreates everything. It is slow. It is also the closest thing to "turn it off and on again" that actually works.
+`rebuild` builds the shared base and the selected backend from scratch (`--no-cache`), pulls the
+pinned gateway image, and recreates everything. It is slow. It is also the closest thing to "turn it
+off and on again" that actually works.
+
+To switch backends without rebuilding:
+
+```bash
+./hydra build all          # optional: prebuild every backend
+./hydra run opencode       # or another backend name
+./hydra status
+```
+
+If the backend is DSH, the Web UI needs its launch URL. The token changes on every restart:
+
+```bash
+./hydra logs agent | grep 'dsh web:'
+```
+
+Open the printed `http://agent.localhost/?token=...` link once per browser. The resulting cookie
+survives restarts.
+
+DSH also starts with no workspace selected. Click **Choose workspace**, add `/workspace` (the same
+common bind mount OpenCode uses), and select it. The composer stays disabled until then.
 
 ---
 
@@ -218,7 +247,7 @@ mv ~/hydr4-data/gateway ~/hydr4-data/gateway.broken-$(date +%F-%H%M%S)
 # Then restore the backup.
 cp -a ~/hydr4-data/gateway.bak-YYYY-MM-DD ~/hydr4-data/gateway
 
-./hydra start
+./hydra run
 ./hydra check
 ```
 
@@ -237,8 +266,8 @@ Never "clean up" `~/hydr4-data` to save space. It is not cache. It is the Hydra'
 Use these only after the gentle options failed.
 
 1. `./hydra restart` — recreate containers, keep images.
-2. `./hydra rebuild` — rebuild the agent image, pull the gateway image.
-3. `docker compose --profile opencode down --remove-orphans` then `./hydra start`.
+2. `./hydra rebuild` — rebuild the shared base and selected backend image, pull the gateway image.
+3. `./hydra stop` then `./hydra run`.
 4. Restore the data backup from above.
 5. Roll back to a known-good commit and rebuild.
 

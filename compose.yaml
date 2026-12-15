@@ -1,4 +1,9 @@
 include:
   - compose/network.yaml
   - compose/gateway.yaml
-  - compose/agents.yaml
+  # The common agent contract is merged with exactly one backend fragment.
+  # AGENT_BACKEND is the single selector; hydra overrides it per command.
+  - path:
+      - compose/agents.yaml
+      - compose/backends/${AGENT_BACKEND:?set AGENT_BACKEND in .env}.yaml
+    project_directory: compose

@@ -1,5 +1,3 @@
 *
 !Dockerfile
 !entrypoint.sh
-!backends/
-!backends/**

@@ -1,11 +1,7 @@
 services:
   agent:
-    profiles: ["opencode"]
-    build:
-      context: ../docker/universal-agent
-      dockerfile: Dockerfile
-      args:
-        GIT_REVISION: ${GIT_REVISION:-unknown}
+    # Backend-independent contract. Backend-specific image, environment, and
+    # state volumes live in compose/backends/<name>.yaml.
     container_name: hydr4-agent
     user: "1000:1000"
     # sudo is setuid-root, so no-new-privileges would block it. Capabilities are
@@ -31,9 +27,8 @@ services:
     ports:
       - "127.0.0.1:4096:4096"
     environment:
-      - AGENT_BACKEND=${AGENT_BACKEND:-opencode}
+      - AGENT_BACKEND=${AGENT_BACKEND:?set AGENT_BACKEND in .env}
       - HYDRA_API_KEY=${FREELMAPI_UNIFIED_KEY}
-      - OPENCODE_PASSWORD=${OPENCODE_PASSWORD}
       - HTTP_PROXY=${UPSTREAM_PROXY:-}
       - HTTPS_PROXY=${UPSTREAM_PROXY:-}
       - http_proxy=${UPSTREAM_PROXY:-}
@@ -43,7 +38,6 @@ services:
     volumes:
       - ../../workspace:/workspace
       - ~/hydr4-data/agent/config:/home/agent/.config
-      - ~/hydr4-data/agent/local-share:/home/agent/.local/share/opencode
       - ../configs:/configs:ro
       - ~/hydr4-data/secrets/ssh:/home/agent/.ssh:ro
       - ~/hydr4-data/secrets/github:/home/agent/.secrets/github:ro
@@ -55,16 +49,16 @@ services:
       gateway:
         condition: service_healthy
     healthcheck:
-      # The agent contract fixes /global/health. Current OpenCode serves it without
-      # auth; the Basic credentials (username is always "opencode") are harmless and
-      # keep the check working if auth is enabled later. $$ escapes Compose
-      # interpolation; the container shell expands the password.
-      test: ["CMD-SHELL", "curl -fsS -u \"opencode:$${OPENCODE_PASSWORD}\" -o /dev/null http://127.0.0.1:4096/global/health"]
+      # The backend contract fixes port 4096 and defaults to /global/health over
+      # an unauthenticated 2xx. A backend that cannot serve that route overrides
+      # this in its own compose fragment.
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:4096/global/health"]
       interval: 20s
       timeout: 5s
       retries: 5
       start_period: 60s
     labels:
+      - "org.hydr4.backend=${AGENT_BACKEND:?set AGENT_BACKEND in .env}"
       - "traefik.enable=true"
       - "traefik.http.routers.agent.rule=Host(`agent.localhost`)"
       - "traefik.http.routers.agent.entrypoints=web"

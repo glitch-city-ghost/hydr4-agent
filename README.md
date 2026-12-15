@@ -68,12 +68,12 @@ graph LR
 
 ## 📂 Repository Structure
 
-*   `compose/` — Modular Docker Compose fragments (`gateway`, `agents`, `network`).
+*   `compose/` — Modular Docker Compose fragments (`gateway`, `agents`, `network`, `backends/`).
 *   `configs/` — Agent backend configs and gateway-specific settings (mounted read-only where needed).
-*   `docker/` — The Universal Agent Dockerfile. One image to rule them all.
+*   `docker/agents/` — One shared base image and one image per agent backend.
 *   `docs/` — Contracts and ADRs (like why the egress proxy address is host-specific).
 *   `workspace/` — **Not** in this repo. The agent's workspace is the sibling directory mounted at `/workspace` (`../../workspace` relative to `compose/`). Keep it clean.
-*   `hydra` — The CLI script. Thin wrapper for `start`, `stop`, `restart`, `rebuild`, `status`, `logs`, `check`, and `cli`.
+*   `hydra` — The CLI script. Thin wrapper for `run`, `start`, `stop`, `restart`, `build`, `rebuild`, `status`, `logs`, `check`, and `cli`.
 *   `WTF_EVERYTHING_BROKE_DOWN_HELP.md` — Open this when everything is on fire. Do not panic. Do not delete `~/hydr4-data`.
 
 ---
@@ -92,15 +92,68 @@ cp .env.example .env
 nano .env # Add FREELMAPI_UNIFIED_KEY, OPENCODE_PASSWORD, etc.
 
 # Awaken the Hydra
-./hydra start
+./hydra run opencode
 
-# Make sure the obvious stuff is alive (no tokens spent)
-./hydra check
+# The shallow check also runs after start/restart; rerun it any time:
+./hydra check opencode
 ```
 
 Open your browser:
-*   **Agent UI:** `http://localhost:4096`
+*   **Agent UI (OpenCode):** `http://localhost:4096`
 *   **Gateway Dashboard:** `http://localhost:3001`
+
+---
+
+## 🧩 Agent Backends
+
+One backend runs at a time. Each backend is a separate image built on the shared
+`hydr4-agent-base` image, selected by `AGENT_BACKEND` (or the argument to `./hydra run`):
+
+```bash
+./hydra build all          # build base and every backend image
+./hydra run opencode       # start/switch to OpenCode
+./hydra run dsh            # start/switch to DeepSeek Harness
+./hydra rebuild opencode   # rebuild base + OpenCode from scratch, then switch
+./hydra status             # show the running backend
+```
+
+Adding another backend means adding `docker/agents/<name>/` and `compose/backends/<name>.yaml`;
+`hydra`, the common compose service, the gateway, and Traefik do not change. The full checklist is in
+`docs/contracts/agent-seam.md`.
+
+`./hydra run`/`start`/`restart` without a backend keeps the current backend when a stack is
+running; pass a name to switch. `start`, `restart`, and per-backend `rebuild` finish with the same
+shallow health check as `./hydra check`. Selection precedence and command behavior are specified in
+`docs/contracts/hydra-cli.md`.
+
+### DeepSeek Harness (DSH)
+
+DSH is a developer preview, so its image pins `@deepseek-ai/dsh@0.3.0-rc.2`. It is preconfigured for
+the same gateway as OpenCode (`hydra/deepseek-flash` by default).
+
+```bash
+./hydra build dsh
+./hydra run dsh
+./hydra check dsh
+```
+
+DSH refuses wildcard binds and has no `/global/health` route. The backend keeps DSH on loopback and
+forwards port 4096 with `socat`; its compose fragment overrides the healthcheck. State lives in the
+existing config volume at `~/hydr4-data/agent/config/dsh`.
+
+The workspace is the same common bind mount as OpenCode (`compose/agents.yaml`:
+`../../workspace:/workspace`); it is not baked into the image. DSH does not select it automatically.
+On first launch, click **Choose workspace**, add `/workspace`, and select it. The composer stays
+disabled until a workspace is selected.
+
+A new browser needs the launch URL. The token changes on every restart:
+
+```bash
+./hydra logs agent | grep 'dsh web:'
+```
+
+Open the printed `http://agent.localhost/?token=...` link. The resulting browser cookie survives
+restarts, so the token is only needed for a new browser.
 
 ---
 

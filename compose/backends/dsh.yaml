@@ -1,0 +1,23 @@
+services:
+  agent:
+    # DSH refuses wildcard binds and has no /global/health route. The image
+    # forwards loopback:3080 to 0.0.0.0:4096, so probe the contract port rather
+    # than a fixed path. DSH_HOME lives under the common config mount.
+    image: hydr4-agent-dsh:latest
+    build:
+      context: ../docker/agents/dsh
+      dockerfile: Dockerfile
+      args:
+        BASE_IMAGE: hydr4-agent-base:latest
+        GIT_REVISION: ${GIT_REVISION:-unknown}
+    environment:
+      - DSH_HOME=/home/agent/.config/dsh
+    healthcheck:
+      # Any HTTP answer (2xx-4xx) from the root proves the forwarder and DSH are
+      # both up; 000/5xx fails. The root answers 401 until the launch token is
+      # exchanged.
+      test: ["CMD-SHELL", "curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4096/ | grep -qE '^[234][0-9][0-9]$'"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s

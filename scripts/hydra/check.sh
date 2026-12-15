@@ -5,6 +5,7 @@
 # It checks the obvious stuff only:
 #   - compose config is valid
 #   - containers exist, are running and healthy
+#   - the running agent is the selected backend and answers on port 4096
 #   - gateway answers locally
 #   - the agent can resolve the gateway
 #   - Traefik ingress answers
@@ -12,11 +13,11 @@
 # It does NOT call any model provider, so it spends no tokens.
 # It does NOT change the repository, containers, or data.
 #
-# Usage: ./hydra check   (or: bash scripts/check.sh)
+# Usage: ./hydra check   (or: bash scripts/hydra/check.sh)
 
 set -uo pipefail
 
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 
 GREEN='\033[0;32m'
 RED='\033[0;31m'
@@ -30,6 +31,18 @@ ok()      { printf '%b[OK]%b   %s\n'   "$GREEN"  "$NC" "$*"; }
 fail()    { printf '%b[FAIL]%b %s\n'   "$RED"    "$NC" "$*"; FAILED=$((FAILED + 1)); }
 pending() { printf '%b[WAIT]%b %s\n'   "$YELLOW" "$NC" "$*"; WAITING=$((WAITING + 1)); }
 
+# Capture the backend before sourcing .env for the remaining secrets. An
+# explicit argument wins, then the caller's environment, then the running
+# container's backend, then the .env default. This matches resolve_backend.
+REQUESTED_BACKEND="${1:-${AGENT_BACKEND:-}}"
+if [ -z "$REQUESTED_BACKEND" ]; then
+    detected_backend="$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null | tr -d '\r\n' || true)"
+    case "$detected_backend" in
+        ""|"<no value>") ;;
+        *) REQUESTED_BACKEND="$detected_backend" ;;
+    esac
+fi
+
 # Load secrets without printing them.
 if [ -f .env ]; then
     set -a
@@ -38,7 +51,19 @@ if [ -f .env ]; then
     set +a
 fi
 
-COMPOSE=(docker compose --profile opencode)
+BACKEND="${REQUESTED_BACKEND:-${AGENT_BACKEND:-}}"
+BACKEND="${BACKEND%$'\r'}"
+if [ -z "$BACKEND" ]; then
+    fail "no backend selected (set AGENT_BACKEND in .env or pass one)"
+    exit 1
+fi
+if [ ! -f "compose/backends/${BACKEND}.yaml" ]; then
+    fail "backend '${BACKEND}': no compose fragment"
+    exit 1
+fi
+export AGENT_BACKEND="$BACKEND"
+
+COMPOSE=(docker compose)
 
 # --- 1. Compose config -------------------------------------------------------
 if config_err=$("${COMPOSE[@]}" config --quiet 2>&1); then
@@ -73,7 +98,42 @@ else
     done
 fi
 
-# --- 3. Gateway answers over HTTP --------------------------------------------
+# --- 3. Agent contract -------------------------------------------------------
+running_backend=$(docker inspect -f '{{ index .Config.Labels "org.hydr4.backend" }}' hydr4-agent 2>/dev/null || true)
+if [ "$running_backend" = "$BACKEND" ]; then
+    ok "agent backend label: ${BACKEND}"
+else
+    fail "agent backend label: ${running_backend:-missing}, expected ${BACKEND}"
+fi
+
+container_backend=$("${COMPOSE[@]}" exec -T agent printenv AGENT_BACKEND 2>/dev/null | tr -d '\r\n' || true)
+if [ "$container_backend" = "$BACKEND" ]; then
+    ok "agent AGENT_BACKEND: ${BACKEND}"
+else
+    fail "agent AGENT_BACKEND: ${container_backend:-missing}, expected ${BACKEND}"
+fi
+
+# The default health route is /global/health, but a backend whose server has no
+# such route overrides its compose healthcheck. Probe the contract port instead:
+# any HTTP answer proves the backend is listening. The container health status
+# above is what proves its own readiness probe passes.
+agent_code=$("${COMPOSE[@]}" exec -T agent curl -s -o /dev/null -w '%{http_code}' \
+    --max-time 5 http://127.0.0.1:4096/ 2>/dev/null | tr -d '\r\n' || true)
+case "$agent_code" in
+    2??|3??|4??) ok "agent :4096 -> ${agent_code}" ;;
+    *)           fail "agent :4096 -> ${agent_code:-no response}" ;;
+esac
+
+# shellcheck disable=SC2016 # $f is expanded inside the container, not here.
+backend_scripts=$("${COMPOSE[@]}" exec -T agent sh -c \
+    'for f in /agent/backends/*.sh; do [ -e "$f" ] && basename "$f"; done' 2>/dev/null | tr -d '\r')
+if [ "$backend_scripts" = "${BACKEND}.sh" ]; then
+    ok "agent image backend script: ${BACKEND}.sh"
+else
+    fail "agent image backend scripts: ${backend_scripts:-none} (expected ${BACKEND}.sh)"
+fi
+
+# --- 4. Gateway answers over HTTP --------------------------------------------
 # Any response means the port is served. 000 means no connection at all.
 # Probes /, not a vendor's health route: the endpoint has to survive the
 # gateway being replaced (FreeLLMAPI -> LiteLLM), see docs/contracts/gateway.md.
@@ -86,7 +146,7 @@ else
     fail "gateway :3001 -> no response"
 fi
 
-# --- 4. Gateway model list (local DB only, no provider call) -----------------
+# --- 5. Gateway model list (local DB only, no provider call) -----------------
 if [ -z "${FREELMAPI_UNIFIED_KEY:-}" ]; then
     fail "FREELMAPI_UNIFIED_KEY is not set in .env"
 else
@@ -109,14 +169,14 @@ else
     fi
 fi
 
-# --- 5. Agent -> gateway DNS -------------------------------------------------
+# --- 6. Agent -> gateway DNS -------------------------------------------------
 if "${COMPOSE[@]}" exec -T agent getent hosts gateway >/dev/null 2>&1; then
     ok "agent -> gateway DNS"
 else
     fail "agent -> gateway DNS"
 fi
 
-# --- 6. Traefik ingress ------------------------------------------------------
+# --- 7. Traefik ingress ------------------------------------------------------
 check_ingress() {
     local host=$1
     local code
