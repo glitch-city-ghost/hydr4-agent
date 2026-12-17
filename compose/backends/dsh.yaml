@@ -12,6 +12,8 @@ services:
         GIT_REVISION: ${GIT_REVISION:-unknown}
     environment:
       - DSH_HOME=/home/agent/.config/dsh
+      - DSH_PUBLIC_URL=${DSH_PUBLIC_URL:-}
+      - DSH_TRUSTED_HOST=${DSH_TRUSTED_HOST:-}
     healthcheck:
       # Any HTTP answer (2xx-4xx) from the root proves the forwarder and DSH are
       # both up; 000/5xx fails. The root answers 401 until the launch token is

@@ -1,42 +1,43 @@
 # Host Contract
 
-**Version:** 2.0
+**Version:** 3.0
 **Status:** Active
-**Scope:** What this repository needs from the host (`l3rn4-nix`).
+**Scope:** What this repository needs from the host.
 
 The host runs Docker and the outside world. The repository brings the application. The boundary
-between the two is small, and this is all of it: two external networks, one directory tree outside
-the repository, the credentials mounted there, and the egress proxy address.
+between the two is small, and this is all of it: Docker with Compose, one directory tree outside the
+repository, the credentials mounted there, and an optional egress proxy address.
 
-## 1. Networks
+## 1. Networks and host access
 
 | Network | Created by | Used for |
 |---|---|---|
 | `hydr4-agent-net` | this repository (`compose/network.yaml`) | agent <-> gateway traffic, by service name |
-| `traefik-net` | `l3rn4-nix` (`systemd.services.traefik-network`) | ingress from Traefik |
-| (any bridge) | Docker | egress from the gateway to the host proxy |
+| (any bridge) | Docker | egress from the gateway and agent to the host proxy |
 
-`traefik-net` is `external: true`, so `docker compose up` fails until the host has created it. The
-agent and gateway both join it, and both are routed by hand in
-`l3rn4-nix/traefik-dynamic/routes.yaml`:
+The project creates its own internal network and requires no external Docker network.
 
-| Domain | Container | Port |
-|---|---|---|
-| `agent.localhost` | `hydr4-agent` | `4096` |
-| `api.localhost` | `hydr4-gateway` | `3001` |
+Host access is loopback-only and part of the contract:
 
-Traefik runs with the **file provider only**. It does not read Docker labels and has no access to
-`/var/run/docker.sock`. `traefik.*` labels in `compose/*.yaml` are therefore inert — the file above is
-the source of truth, and a renamed container needs a matching edit there. When it is missed, ingress
-answers `502` while the containers themselves stay healthy.
+| Service | Address |
+|---|---|
+| `hydr4-agent` | `http://127.0.0.1:4096` |
+| `hydr4-gateway` | `http://127.0.0.1:3001` |
 
-## 2. Egress proxy
+The loopback bindings keep both services local to the host and unreachable from the LAN. The
+project does not require or configure a reverse proxy and knows nothing about host ingress. A host
+that wants named URLs runs its own ingress in front of these loopback ports; its routes are host
+configuration. A containerised reverse proxy on a bridge network cannot reach host `127.0.0.1`: it
+must run natively on the host or share the host network namespace.
 
-`mihomo` runs on the host as a systemd service (`l3rn4-nix/modules/mihomo.nix`), not as a container. It
-binds `*` on `mixed-port: 7890`, which is what makes it reachable from Docker.
+## 2. Egress proxy (optional)
 
-The gateway and the agent reach it through `HTTP_PROXY` / `HTTPS_PROXY`, both set from a single
-`.env` value:
+Outbound HTTP(S) can go through a host-side proxy, for example `mihomo` on `l3rn4-nix`. It runs as a
+native service, not a container, and must be reachable from Docker. Leave `UPSTREAM_PROXY` empty to
+egress directly.
+
+The gateway and the agent reach the proxy through `HTTP_PROXY` / `HTTPS_PROXY`, both set from a
+single `.env` value:
 
 ```ini
 UPSTREAM_PROXY=http://<host-address>:7890
@@ -102,24 +103,23 @@ Fine-grained PATs have no `Checks` permission, so `gh pr checks` may not read ch
 Before the first start, the host provides:
 
 1. Docker Engine and Docker Compose v2.
-2. The `traefik-net` network, and Traefik attached to it.
-3. The `~/hydr4-data/` tree from §3, owned by the user running Compose (`uid 1000`).
-4. Optional: Git/GitHub credentials in `~/hydr4-data/secrets/`, with the permissions from §4. Without the relevant credential, Git over SSH or GitHub API operations do not work; the stack still starts.
-5. `mihomo` running, and `UPSTREAM_PROXY` in `.env` pointing at a host address that reaches it.
-6. The agent's sibling `workspace/` directory, created outside this repository.
+2. The `~/hydr4-data/` tree from §3, owned by the user running Compose (`uid 1000`).
+3. Optional: Git/GitHub credentials in `~/hydr4-data/secrets/`, with the permissions from §4. Without the relevant credential, Git over SSH or GitHub API operations do not work; the stack still starts.
+4. Optional: a host egress proxy and `UPSTREAM_PROXY` in `.env` pointing at an address of the host that reaches it. Leave it empty to egress directly.
+5. The agent's sibling `workspace/` directory, created outside this repository.
 
 ## 6. Compliance
 
 `./hydra check` covers: compose config, both containers' health, the running backend label and
-container environment, the agent contract port (any HTTP answer on 4096), the gateway health endpoint,
-gateway DNS from the agent, and both `*.localhost` domains through Traefik. It does not touch the
-host proxy or GitHub. GitHub access is operator configuration, not a contract, so the checks below
-are examples: run them only for the credentials you actually mounted.
+container environment, the agent contract port (any HTTP answer on `127.0.0.1:4096`), the gateway
+health endpoint, and gateway DNS from the agent. It does not touch the host proxy or GitHub. GitHub
+access is operator configuration, not a contract, so the checks below are examples: run them only
+for the credentials you actually mounted.
 
 These are the checks it does not cover; run them by hand on the host:
 
 ```bash
-docker network inspect traefik-net
+docker network inspect hydr4-agent-net
 docker compose exec agent ssh -T git@github.com        # only with an SSH key mounted
 docker compose exec agent gh auth status               # only with a GitHub token mounted
 docker compose exec -T gateway bash -c 'curl -sS -x "$HTTP_PROXY" https://api.ipify.org'

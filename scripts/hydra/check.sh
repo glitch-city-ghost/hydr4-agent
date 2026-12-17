@@ -8,7 +8,6 @@
 #   - the running agent is the selected backend and answers on port 4096
 #   - gateway answers locally
 #   - the agent can resolve the gateway
-#   - Traefik ingress answers
 #
 # It does NOT call any model provider, so it spends no tokens.
 # It does NOT change the repository, containers, or data.
@@ -114,11 +113,10 @@ else
 fi
 
 # The default health route is /global/health, but a backend whose server has no
-# such route overrides its compose healthcheck. Probe the contract port instead:
-# any HTTP answer proves the backend is listening. The container health status
-# above is what proves its own readiness probe passes.
-agent_code=$("${COMPOSE[@]}" exec -T agent curl -s -o /dev/null -w '%{http_code}' \
-    --max-time 5 http://127.0.0.1:4096/ 2>/dev/null | tr -d '\r\n' || true)
+# such route overrides its compose healthcheck. Probe the published loopback
+# port instead: any HTTP answer proves the backend is reachable from the host.
+agent_code=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' \
+    --connect-timeout 3 --max-time 5 http://127.0.0.1:4096/ 2>/dev/null || true)
 case "$agent_code" in
     2??|3??|4??) ok "agent :4096 -> ${agent_code}" ;;
     *)           fail "agent :4096 -> ${agent_code:-no response}" ;;
@@ -175,24 +173,6 @@ if "${COMPOSE[@]}" exec -T agent getent hosts gateway >/dev/null 2>&1; then
 else
     fail "agent -> gateway DNS"
 fi
-
-# --- 7. Traefik ingress ------------------------------------------------------
-check_ingress() {
-    local host=$1
-    local code
-
-    code=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' \
-        --max-time 5 "http://${host}/" 2>/dev/null || true)
-
-    case "$code" in
-        # 401/403 are fine: it means Traefik reached the agent and auth kicked in.
-        200|301|302|303|307|308|401|403) ok "${host} -> ${code}" ;;
-        *)                               fail "${host} -> ${code:-no response}" ;;
-    esac
-}
-
-check_ingress api.localhost
-check_ingress agent.localhost
 
 # --- Summary -----------------------------------------------------------------
 echo

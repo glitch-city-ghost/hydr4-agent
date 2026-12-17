@@ -26,5 +26,5 @@ exec dsh web \
     --host 127.0.0.1 \
     --port 3080 \
     --no-open \
-    --public-url http://agent.localhost/ \
-    --trusted-host agent.localhost
+    --public-url "${DSH_PUBLIC_URL:-http://127.0.0.1:4096/}" \
+    --trusted-host "${DSH_TRUSTED_HOST:-127.0.0.1}"

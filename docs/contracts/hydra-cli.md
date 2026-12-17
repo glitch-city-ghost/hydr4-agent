@@ -1,6 +1,6 @@
 # Hydra CLI Contract
 
-**Version:** 1.0
+**Version:** 1.1
 **Status:** Active
 **Scope:** Backend selection, atomic operations, command compositions, and failure modes of `./hydra`.
 
@@ -100,7 +100,7 @@ do not need a resolved backend.
 | `logs [svc...]` | `resolve_backend` → `compose logs -f --tail=100 "$@"` |
 | `cli [X]` | `resolve_backend X` → `compose exec agent bash` |
 | `status` | read-only report: running label, default, commit, working tree, images |
-| `web` | print `http://agent.localhost` and `http://localhost:4096` |
+| `web` | print `http://127.0.0.1:4096` and `http://127.0.0.1:3001` |
 | `help` | usage, selection precedence, available backends |
 
 `rebuild X` is `build X --no-cache` + `start` + `finish`, plus `pull_gateway`. `build` is build-only
@@ -125,8 +125,8 @@ touching volumes or data.
 
   ```text
   Done.
-  • Agent UI:   http://agent.localhost
-  • Gateway UI: http://api.localhost
+  • Agent UI:   http://127.0.0.1:4096
+  • Gateway UI: http://127.0.0.1:3001
   • Backend:    <name>
 
   Running health check...

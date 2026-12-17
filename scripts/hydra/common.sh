@@ -202,8 +202,8 @@ stop_stack() {
 print_summary() {
     local name=$1
     echo -e "${GREEN}Done.${NC}"
-    echo -e "• Agent UI:   http://agent.localhost"
-    echo -e "• Gateway UI: http://api.localhost"
+    echo -e "• Agent UI:   http://127.0.0.1:4096"
+    echo -e "• Gateway UI: http://127.0.0.1:3001"
     echo -e "• Backend:    ${name}"
 }
 

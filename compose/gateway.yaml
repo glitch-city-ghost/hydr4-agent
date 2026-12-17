@@ -16,7 +16,6 @@ services:
       - ~/hydr4-data/gateway:/app/server/data
     networks:
       - agent-net
-      - traefik-net
     restart: unless-stopped
     healthcheck:
       # Gateway-agnostic: depends on bash and its /dev/tcp builtin, not on node
@@ -30,11 +29,6 @@ services:
       interval: 15s
       timeout: 5s
       retries: 3
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.gateway.rule=Host(`api.localhost`)"
-      - "traefik.http.routers.gateway.entrypoints=web"
-      - "traefik.http.services.gateway.loadbalancer.server.port=3001"
     deploy:
       resources:
         limits:

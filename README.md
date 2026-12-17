@@ -99,8 +99,11 @@ nano .env # Add FREELMAPI_UNIFIED_KEY, OPENCODE_PASSWORD, etc.
 ```
 
 Open your browser:
-*   **Agent UI (OpenCode):** `http://localhost:4096`
-*   **Gateway Dashboard:** `http://localhost:3001`
+*   **Agent UI (OpenCode):** `http://127.0.0.1:4096`
+*   **Gateway Dashboard:** `http://127.0.0.1:3001`
+
+Both ports are published on loopback only. If you want named URLs, run your own reverse proxy on
+the host in front of these ports; the repository does not depend on one.
 
 ---
 
@@ -118,7 +121,7 @@ One backend runs at a time. Each backend is a separate image built on the shared
 ```
 
 Adding another backend means adding `docker/agents/<name>/` and `compose/backends/<name>.yaml`;
-`hydra`, the common compose service, the gateway, and Traefik do not change. The full checklist is in
+`hydra`, the common compose service, and the gateway do not change. The full checklist is in
 `docs/contracts/agent-seam.md`.
 
 `./hydra run`/`start`/`restart` without a backend keeps the current backend when a stack is
@@ -152,8 +155,10 @@ A new browser needs the launch URL. The token changes on every restart:
 ./hydra logs agent | grep 'dsh web:'
 ```
 
-Open the printed `http://agent.localhost/?token=...` link. The resulting browser cookie survives
-restarts, so the token is only needed for a new browser.
+Open the printed `http://127.0.0.1:4096/?token=...` link. The resulting browser cookie survives
+restarts, so the token is only needed for a new browser. `DSH_PUBLIC_URL` and `DSH_TRUSTED_HOST`
+can override the printed URL and trusted host when a host-level reverse proxy provides a different
+hostname.
 
 ---
 

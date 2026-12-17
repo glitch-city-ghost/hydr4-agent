@@ -127,7 +127,8 @@ Migrate all persistent storage to explicit **Bind Mounts** located in a centrali
 
 ## ADR-006 — External Traefik Gateway on l3rn4-nix
 
-**Status:** Accepted. Amended 2026-11 (file provider, no Docker provider).
+**Status:** Accepted. Amended 2026-11 (file provider, no Docker provider). Amended 2026-12
+(project-side `traefik-net`/label coupling removed, see ADR-015).
 
 **Context:**
 Initially, `hydr4-agent` ran its own Traefik instance to provide local domains. However, Traefik is an infrastructure gateway, not application logic.
@@ -149,6 +150,11 @@ Consequences for `hydr4-agent`:
 - A new container is unreachable until an entry is added to `routes.yaml`.
 - Renaming a service or a container requires a matching edit in `routes.yaml`. Otherwise ingress returns `502` while containers stay healthy.
 - The `traefik-net` network itself is created by `l3rn4-nix` (`systemd.services.traefik-network`).
+
+**Amendment (2026-12):** The project-side coupling above is superseded by ADR-015. `hydr4-agent`
+no longer joins `traefik-net` and no longer declares `traefik.*` labels; it exposes loopback ports
+only. The host may still run Traefik as an optional reverse proxy in front of
+`127.0.0.1:3001` / `127.0.0.1:4096`, but that is host configuration and not part of this repository.
 
 ---
 
@@ -429,13 +435,13 @@ Only one backend runs at a time. All images can be built in advance with `./hydr
 - `hydra` contains no backend names; it discovers backends from `docker/agents/*/` and
   `compose/backends/*.yaml`.
 - Adding a backend requires a Dockerfile, a `backend.sh`, a compose fragment, and optionally a config
-  directory. It does not require editing the wrapper, the common service, the gateway, or Traefik.
+  directory. It does not require editing the wrapper, the common service, or the gateway.
 - `hydra rebuild <name>` rebuilds the shared base with `--no-cache` as well, so a base change
   propagates. `./hydra build all` builds every backend image without starting anything.
 - Old backend images remain on disk until pruned; tags are stable (`hydr4-agent-<name>:latest`).
 - `docker compose` used directly requires the base image to exist. `./hydra` is the supported entry
   point because it builds the base first.
-- The runtime contract is defined in `docs/contracts/agent-seam.md` v3.0 and checked by
+- The runtime contract is defined in `docs/contracts/agent-seam.md` v4.0 and checked by
   `./hydra check`.
 
 ---
@@ -452,15 +458,17 @@ DeepSeek Harness (`@deepseek-ai/dsh`) is a developer preview. Its `web` server:
 - has no `/global/health` route;
 - authenticates browsers with a per-process launch token in the URL, then a signed cookie.
 
-The agent container is attached to two Docker networks (`agent-net` and `traefik-net`) and publishes
-`127.0.0.1:4096`. Binding DSH to one concrete interface would make it unreachable on the other
-network. Forcing the shared `/global/health` route would require a custom HTTP/WebSocket proxy.
+The agent container is attached to `hydr4-agent-net` and publishes `127.0.0.1:4096` (it previously
+also joined `traefik-net`, removed by ADR-015). Binding DSH to one concrete interface would make it
+unreachable on the container network or the published host port. Forcing the shared
+`/global/health` route would require a custom HTTP/WebSocket proxy.
 
 **Decision:**
 - Pin `@deepseek-ai/dsh@0.3.0-rc.2` in its image. Preview releases may change the profile format,
   CLI flags, or Node engine range; bumping is a deliberate change, unlike OpenCode's `latest`.
 - Keep DSH on `127.0.0.1:3080` and forward the contract port with `socat`:
-  `0.0.0.0:4096 -> 127.0.0.1:3080`. This covers both Docker networks and the published port.
+  `0.0.0.0:4096 -> 127.0.0.1:3080`. This covers the container network and the published host
+  loopback port.
 - Override the healthcheck in `compose/backends/dsh.yaml`: the root must answer any 2xx-4xx. DSH has
   no health route, so the container health status is the contract; this is the escape hatch already
   allowed by the seam contract.
@@ -470,15 +478,17 @@ network. Forcing the shared `/global/health` route would require a custom HTTP/W
 - Supply the gateway provider through the deployment-owned home patch
   (`configs/backends/dsh/cordis.patch.yml`, copied to `$DSH_HOME/cordis.patch.yml`). UI changes go
   to the profile patch and are not overwritten.
-- Print the launch URL in the normal logs; `scripts/hydra/check.sh` probes port 4096 instead of
-  `/global/health` so it stays backend-agnostic.
+- Print the launch URL in the normal logs; `scripts/hydra/check.sh` probes the published port 4096
+  over loopback instead of `/global/health` so it stays backend-agnostic.
+- Default the DSH public URL and trusted host to the direct loopback URL; allow override with
+  `DSH_PUBLIC_URL` / `DSH_TRUSTED_HOST` when a host-level reverse proxy provides a hostname.
 
 **Consequences:**
 - DSH's token changes on every restart. Existing browser cookies survive because the signing key is
   in `DSH_HOME`; a new browser needs `./hydra logs agent | grep 'dsh web:'`.
 - The `socat` process is a child of the backend process; if it dies, the healthcheck marks the
   container unhealthy. No supervisor is added.
-- The contract is now v3.1: port 4096 is fixed; `/global/health` is the default health route, and a
+- The contract is now v4.0: port 4096 is fixed; `/global/health` is the default health route, and a
   backend may override its healthcheck when its server cannot serve it.
 
 ---
@@ -509,3 +519,39 @@ default filesystem location but persists the chosen workspace by canonical absol
 - DSH needs one first-use selection of `/workspace`; the choice persists in the config volume.
 - Moving the mount later would strand existing session headers and workspace records, which store
   absolute paths. Treat `/workspace` as part of the persistent contract.
+
+---
+
+## ADR-015 — Loopback-only host access; ingress is host-owned
+
+**Status:** Accepted.
+
+**Context:**
+`hydr4-agent` and `hydr4-gateway` used to join an external `traefik-net` network and declare
+`traefik.*` labels so the host Traefik could route to them by container name (ADR-006). Those labels
+were inert under the host's file provider, the external network was a hard prerequisite even when no
+ingress was used, and the project could not start on a host without that pre-created network.
+
+**Decision:**
+- The project owns one Docker network, `hydr4-agent-net`, for agent <-> gateway traffic.
+- Host access is loopback-only: `compose/agents.yaml` publishes `127.0.0.1:4096:4096` and
+  `compose/gateway.yaml` publishes `127.0.0.1:3001:3001`. These bindings are the supported host
+  access path and part of the contracts.
+- No external Docker network is required. The project does not join `traefik-net`, declares no
+  `traefik.*` labels, and does not depend on any reverse proxy.
+- A host that wants named URLs runs its own ingress in front of the loopback ports; it must be able
+  to reach host loopback (native process or host-network container), and its routes are host
+  configuration.
+- DSH's public URL and trusted host default to the direct loopback URL and can be overridden with
+  `DSH_PUBLIC_URL` / `DSH_TRUSTED_HOST` when a host proxy provides a name.
+- `./hydra check` no longer checks host ingress; it verifies the containers and the direct loopback
+  ports.
+
+**Consequences:**
+- Standalone `docker compose up` works on any Docker host without provisioning an external network.
+- The host contracts (`agent-seam.md` v4.0, `gateway.md` v3.0, `host.md` v3.0) describe loopback
+  publication as the supported path.
+- The roadmap items for a configurable agent port and for removing host port publishing are
+  removed: fixed loopback ports are now the project's host interface.
+- The `traefik-net`/label coupling in ADR-006 is superseded for this repository; Traefik remains a
+  host concern.

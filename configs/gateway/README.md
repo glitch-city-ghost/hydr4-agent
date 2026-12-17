@@ -75,10 +75,9 @@ how the gateway reads its data.
 ## Compose file
 
 `compose/gateway.yaml` is intentionally limited to the generic service
-definition: image, port, networks, labels, volume, healthcheck, and resources.
+definition: image, port, network, volume, healthcheck, and resources.
 Gateway-specific runtime settings belong in this directory, not in Compose.
 
-Traefik routing is **not** declared by the labels in `compose/gateway.yaml`. The
-host runs Traefik with the file provider only, using
-`l3rn4-nix/traefik-dynamic/routes.yaml`. The labels are inert and kept for
-reference (see ADR-006).
+Host access is loopback-only: the gateway is published on `127.0.0.1:3001`.
+The project does not declare ingress or join an ingress network; named URLs and
+routing are host configuration (see ADR-015).

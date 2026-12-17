@@ -3,25 +3,24 @@
 ## Topology
 
 ```text
-Windows host
-└── NixOS WSL2 (l3rn4-nix, networkingMode = mirrored)
-    ├── mihomo            native, systemd, listens on *:7890 and <host-address>:9090
-    ├── Traefik           container, ports 127.0.0.1:80 / :8080, network traefik-net
-    ├── Docker network traefik-net
-    │   ├── hydr4-gateway :3001           (this repo, FreeLLMAPI -> LiteLLM)
-    │   └── hydr4-agent   :4096           (this repo, one backend image at a time)
-    └── Docker network hydr4-agent-net
-        └── gateway + agent, internal DNS by service name
+Host
+├── optional egress proxy        host-owned (mihomo on l3rn4-nix), native service
+├── optional host ingress        host-owned reverse proxy; not required by this repository
+├── Docker network hydr4-agent-net
+│   ├── hydr4-gateway :3001      published on host 127.0.0.1:3001
+│   └── hydr4-agent   :4096      published on host 127.0.0.1:4096
+├── ~/hydr4-data/                persistent state and credentials, outside the repository
+└── sibling workspace/           mounted at /workspace inside the agent
 ```
 
 ## The networks, one by one
 
 | Network | Created by | Purpose | Notes |
 |---|---|---|---|
-| `traefik-net` | `l3rn4-nix/modules/traefik.nix` | Ingress | Must exist before `docker compose up` |
-| `hydr4-agent-net` | `hydr4-agent`, `compose/network.yaml` | Agent <-> gateway traffic | `agent` resolves `gateway` |
-| default bridge (`docker0`) | Docker | Host <-> container | `iptables = false` in `l3rn4-nix`, so no Docker firewall rules |
-| WSL mirrored lease | WSL2 | Host <-> Windows | do not target it from containers |
+| `hydr4-agent-net` | `hydr4-agent`, `compose/network.yaml` | Agent <-> gateway traffic | `agent` resolves `gateway` by service name |
+| default bridge (`docker0`) | Docker | Host <-> container | egress from the gateway/agent to an optional host proxy |
+
+The project creates its own network and requires no external Docker network.
 
 ## Traffic & Network
 
@@ -38,24 +37,35 @@ agent: http://gateway:3001/v1   (OpenAI-compatible /chat/completions, /models)
 
 ### Host -> containers
 
-Two independent paths exist:
+Both services are published on host loopback only:
 
-- `http://agent.localhost` / `http://api.localhost` — through Traefik. **This is the supported path.**
-- `127.0.0.1:4096` / `127.0.0.1:3001` — direct port bindings. **Debug fallback only**: for the check scripts, and for reaching a container by hand when Traefik is down or misconfigured. Not part of the contract, bound to loopback so not reachable from the LAN. Marked for removal once container-to-container access through Traefik is the only supported path (see `docs/ROADMAP.md`, last item).
+| Service | Address |
+|---|---|
+| `hydr4-agent` | `http://127.0.0.1:4096` |
+| `hydr4-gateway` | `http://127.0.0.1:3001` |
+
+These loopback bindings are the supported host access path and part of the contracts. They keep the
+services unreachable from the LAN.
+
+The project does not require or configure ingress and joins no ingress network. A host that wants a
+named URL runs its own reverse proxy in front of these loopback ports; its routes are host
+configuration. A containerised reverse proxy on a bridge network cannot reach host `127.0.0.1`: it
+must run natively on the host or share the host network namespace.
 
 ### Gateway -> providers, agent -> web (egress)
 
-- The gateway sends LLM provider traffic through mihomo when `UPSTREAM_PROXY` is set in the root
-  `.env`. `compose/gateway.yaml` maps it to `HTTP_PROXY` / `HTTPS_PROXY`.
+- The gateway sends LLM provider traffic through a host proxy when `UPSTREAM_PROXY` is set in the
+  root `.env`. `compose/gateway.yaml` maps it to `HTTP_PROXY` / `HTTPS_PROXY`.
 - The agent sends HTTP(S) tool traffic through the same proxy. `compose/agents.yaml` maps
   `UPSTREAM_PROXY` to `HTTP_PROXY` / `HTTPS_PROXY` and sets `NO_PROXY` for `gateway`,
   `hydr4-gateway`, `hydr4-agent`, loopback, and GitHub HTTPS hosts.
-- mihomo lives on the host (`l3rn4-nix`), not in Docker. It stays there and will not move.
-- mihomo config (`l3rn4-nix/mihomo-config.yaml`) binds `*` with `allow-lan: true` on
-  `mixed-port: 7890`.
+- On l3rn4-nix the proxy is mihomo, a native systemd service (`l3rn4-nix/modules/mihomo.nix`), not a
+  container. It stays there and will not move. Its config (`l3rn4-nix/mihomo-config.yaml`) binds `*`
+  with `allow-lan: true` on `mixed-port: 7890`.
+- Leave `UPSTREAM_PROXY` empty to egress directly.
 - Git over SSH does not use the HTTP proxy.
 - The gateway model path is direct Docker DNS (`gateway` is in `NO_PROXY`); only external HTTP(S)
-  goes through mihomo.
+  goes through the proxy.
 
 Example on the host:
 
@@ -72,23 +82,14 @@ Any address of the host works while mihomo has `bind-address: "*"` + `allow-lan:
 
 The compose files contain no IP. Only `UPSTREAM_PROXY` in the root `.env` does, and it is a host-specific value, not project config.
 
-### Traefik -> containers
+### Ingress
 
-- Provider: `file` only. Docker provider is disabled.
-- Source of truth: `l3rn4-nix/traefik-dynamic/routes.yaml`, maintained by hand.
-- Traefik has no access to `/var/run/docker.sock` and no socket proxy.
-
-Consequences for this repo:
-
-- `traefik.*` labels in `compose/*.yaml` are inert. They document intent but do not route traffic.
-- A new container is not reachable until an entry is added to `routes.yaml`.
-- Renaming a service or container requires a matching edit in `routes.yaml`.
-
-See ADR-006.
+The repository does not run or configure a reverse proxy, joins no ingress network, and declares no
+proxy labels. Hostnames, TLS, and routing are host configuration (ADR-015).
 
 ## Components
 
-- **l3rn4-nix**: OS, Docker, mihomo, Traefik. Unaware of hydr4 internals.
+- **host**: OS, Docker, optional ingress and egress proxy. Unaware of hydr4 internals.
 - **gateway**: OpenAI-compatible proxy, provider failover. Must adhere to `docs/contracts/gateway.md`.
 - **agent**: Interchangeable container. Must adhere to `docs/contracts/agent-seam.md`.
   Each backend is a separate image built on the shared `hydr4-agent-base` image: Debian 12

@@ -16,7 +16,7 @@ This is the file you open when the Hydra is down, the logs are screaming, and yo
 
 - **A container is down or unhealthy** → Scenario 1.
 - **The last deploy broke everything** → Scenario 2.
-- **`api.localhost` / `agent.localhost` do not answer** → Scenario 3.
+- **`127.0.0.1:3001` / `127.0.0.1:4096` do not answer** → Scenario 3.
 - **The model does not answer, but the stack looks fine** → Scenario 4.
 - **The data looks wrong or is missing** → Scenario 5.
 
@@ -69,8 +69,6 @@ If the commit is not the one you expected, stop and check Git first.
 [OK]   gateway :3001 -> 200
 [OK]   gateway /v1/models -> 200 (JSON list)
 [OK]   agent -> gateway DNS
-[OK]   api.localhost -> 200
-[OK]   agent.localhost -> 200
 ```
 
 - `[OK]` — fine.
@@ -128,7 +126,7 @@ If the backend is DSH, the Web UI needs its launch URL. The token changes on eve
 ./hydra logs agent | grep 'dsh web:'
 ```
 
-Open the printed `http://agent.localhost/?token=...` link once per browser. The resulting cookie
+Open the printed `http://127.0.0.1:4096/?token=...` link once per browser. The resulting cookie
 survives restarts.
 
 DSH also starts with no workspace selected. Click **Choose workspace**, add `/workspace` (the same
@@ -187,25 +185,25 @@ git push
 
 ---
 
-## 🌐 Scenario 3: `api.localhost` / `agent.localhost` Do Not Answer
+## 🌐 Scenario 3: `127.0.0.1:3001` / `127.0.0.1:4096` Do Not Answer
 
-Traefik is **not** part of this repository. It lives in `l3rn4-nix`. `hydr4-agent` only declares labels and joins `traefik-net`.
+The project publishes its services on host loopback only. It knows nothing about host ingress; if you run a reverse proxy on the host, it is configured outside this repository.
 
 So if `./hydra check` says:
 
 ```text
-[FAIL] api.localhost -> 502
+[FAIL] gateway :3001 -> no response
 ```
 
-...the containers are probably fine. The ingress is not.
+...the containers may still be fine. The port or the host-level route is not.
 
 Check, in order:
 
 1. `./hydra check` — are the containers healthy?
-2. `docker ps` — is Traefik running?
-3. `l3rn4-nix` — does the router still point at `hydr4-gateway:3001` and `hydr4-agent:4096`?
+2. `docker compose ps` / `docker ps` — are the containers running with ports published on `127.0.0.1`?
+3. If you use a host reverse proxy, check its own logs and config; it must reach host loopback (`127.0.0.1`), not a container bridge address.
 
-This is exactly the class of breakage that happened when the container was renamed from `hydr4-aggregator` to `hydr4-gateway`. The fix lives in the Traefik config, not here.
+A reverse proxy pointing at a stale port or container name breaks ingress while the containers stay healthy; the fix lives in the host proxy config, not here.
 
 ---
 
@@ -215,7 +213,7 @@ Sometimes it is not you. NVIDIA NIM, DeepSeek, or Google can be unavailable. `ch
 
 If the model does not answer, but `check` is green:
 
-1. Open the gateway dashboard: `http://localhost:3001`
+1. Open the gateway dashboard: `http://127.0.0.1:3001`
 2. Look at the provider status.
 3. Try another model.
 4. Wait. Providers come back.
