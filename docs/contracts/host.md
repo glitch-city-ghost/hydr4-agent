@@ -39,11 +39,12 @@ The gateway and the agent reach it through `HTTP_PROXY` / `HTTPS_PROXY`, both se
 `.env` value:
 
 ```ini
-UPSTREAM_PROXY=http://172.17.0.1:7890
+UPSTREAM_PROXY=http://<host-address>:7890
 ```
 
-The address is host-specific. `127.0.0.1` inside the agent or gateway container is the container,
-not the host, and does not reach mihomo. Both services get the proxy. The agent also gets
+The address is host-specific; `<host-address>` is any address of the host that reaches mihomo (for
+example the `docker0` bridge gateway). `127.0.0.1` inside the agent or gateway container is the
+container, not the host, and does not reach mihomo. Both services get the proxy. The agent also gets
 `NO_PROXY=gateway,gateway:3001,hydr4-gateway,hydr4-agent,localhost,.localhost,127.0.0.1,::1,`
 `api.github.com,github.com,raw.githubusercontent.com,objects.githubusercontent.com,codeload.github.com`,
 so model traffic, loopback, and GitHub stay direct. Git over SSH does not use the proxy.
@@ -121,5 +122,5 @@ These are the checks it does not cover; run them by hand on the host:
 docker network inspect traefik-net
 docker compose exec agent ssh -T git@github.com        # only with an SSH key mounted
 docker compose exec agent gh auth status               # only with a GitHub token mounted
-docker compose exec gateway curl -s -x "$UPSTREAM_PROXY" https://api.ipify.org
+docker compose exec -T gateway bash -c 'curl -sS -x "$HTTP_PROXY" https://api.ipify.org'
 ```

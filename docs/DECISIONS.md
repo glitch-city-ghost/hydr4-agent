@@ -62,9 +62,9 @@ With `iptables = false`, Docker does not filter or rewrite traffic between bridg
 1. We keep standard bridge networking, so agents can run `git clone`, `npm install`, and web search.
 2. The egress proxy address is **not hardcoded in this repository**. It is a host-specific value set in the root `.env` and passed to the gateway and the agent:
    ```ini
-   UPSTREAM_PROXY=http://172.17.0.1:7890
+   UPSTREAM_PROXY=http://<host-address>:7890
    ```
-3. `172.17.0.1` is the `docker0` bridge address on this host. It is an example, not a requirement. Any host address that mihomo listens on works, because mihomo uses `bind-address: "*"` with `allow-lan: true`.
+3. `<host-address>` is any address of the host that reaches mihomo, for example the `docker0` bridge gateway on a default Docker install. It is an example, not a requirement. Any host address that mihomo listens on works, because mihomo uses `bind-address: "*"` with `allow-lan: true`.
 4. The agent receives the same proxy as `HTTP_PROXY` / `HTTPS_PROXY`, plus a `NO_PROXY` list for `gateway`, `gateway:3001`, `hydr4-gateway`, `hydr4-agent`, `localhost`, `.localhost`, `127.0.0.1`, `::1`, and the GitHub HTTPS hosts. Git over SSH does not use an HTTP proxy, so it is unaffected.
 
 **Consequences:**

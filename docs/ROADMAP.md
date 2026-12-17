@@ -7,34 +7,23 @@ kept here for history.
 
 ## 🚀 Upcoming & Deferred Work
 
-### 1. Migrate Gateway to LiteLLM
-- **Status:** Pending
-- **Context:** FreeLLMAPI handles `429 Too Many Requests` poorly: it leaks them to the agent and does not parse `Retry-After`.
-- **Goal:** Replace the FreeLLMAPI image with LiteLLM + Postgres. Keep the same service name, host port, and internal DNS name. Update `.env` and contracts accordingly.
-- **Constraint:** the agent-facing contract must not change: `http://gateway:3001/v1`, bearer `HYDRA_API_KEY`, same model IDs.
-
-### 2. Implement Agent Seam (AGENT_BACKEND)
+### 1. Implement Agent Seam (AGENT_BACKEND)
 - **Status:** Done (2026-12).
 - **Context:** each backend is a separate image built on `hydr4-agent-base`; `compose/backends/<name>.yaml` is selected by `AGENT_BACKEND`. `hydra run/rebuild <name>` switches backends without editing shared files. The `opencode` and `dsh` backends are implemented.
 - **Contract:** `docs/contracts/agent-seam.md` v3.1. See ADR-012 and ADR-013.
 
-### 3. Harden Agent Filesystem (`read_only: true`)
-- **Status:** Pending
-- **Context:** The container's root FS is currently writable.
-- **Goal:** Add `read_only: true` in `compose/agents.yaml`, mount `tmpfs` for `/tmp`.
-
-### 4. Monitoring and Observability
+### 2. Monitoring and Observability
 - **Status:** Pending
 - **Context:** We only have Docker logs and the gateway dashboard.
 - **Goal:** Deploy Prometheus + Grafana for LLM latency and token metrics.
 
-### 5. Portable egress proxy address
-- **Status:** Pending
-- **Context:** `UPSTREAM_PROXY` is a host-specific value. On WSL2 it resolves to a host address (`172.17.0.1` where `docker0` uses the default subnet), because mihomo runs natively outside Docker.
+### 3. Portable egress proxy address
+- **Status:** Done (2026-12).
+- **Context:** `UPSTREAM_PROXY` is a host-specific value. On WSL2 it resolves to a host address, because mihomo runs natively outside Docker.
 - **Goal:** keep the address out of every tracked file. It lives in the gitignored `.env`. `.env.example` documents the shape, and scripts read it from the environment instead of hardcoding a copy.
 - **Depends on:** mihomo staying outside Docker (a `l3rn4-nix` decision). It has no DNS name inside Docker, so `UPSTREAM_PROXY` can never use one.
 
-### 6. Make the agent port configurable
+### 4. Make the agent port configurable
 - **Status:** Pending
 - **Context:** The agent port is currently written literally as `4096` in several places: `compose/agents.yaml` (`ports`, `healthcheck`, the `traefik.*` label) and `docker/agents/opencode/backend.sh` (`--port 4096`). The contract in `docs/contracts/agent-seam.md` requires any backend to serve on `0.0.0.0:4096`.
 - **Goal:** make the port a single variable, `HYDR4_AGENT_HTTP_PORT`, defaulting to `4096`.
@@ -44,7 +33,7 @@ kept here for history.
 - **Remaining:** the `traefik.*` label in `compose/agents.yaml` is inert, since the host runs Traefik with the file provider only (ADR-006). Changing the port therefore also means editing `l3rn4-nix/traefik-dynamic/routes.yaml` by hand.
 - **Depends on:** `docs/contracts/agent-seam.md` §1.
 
-### 7. Remove host port publishing (lowest priority)
+### 5. Remove host port publishing (lowest priority)
 - **Status:** Pending
 - **Priority:** Lowest. Do this last, only if it ever becomes a real concern.
 - **Context:** `compose/gateway.yaml` and `compose/agents.yaml` both publish their port on the host

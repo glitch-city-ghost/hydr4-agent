@@ -35,8 +35,8 @@ Any future implementation lives in its own subdirectory next to `freellmapi/`
 - `ENCRYPTION_KEY` — FreeLLMAPI database encryption key;
 - `FREELMAPI_UNIFIED_KEY` — unified API key used by the agent (exposed to the
   agent as `HYDRA_API_KEY`);
-- `UPSTREAM_PROXY` — egress proxy address on the host, e.g.
-  `http://172.17.0.1:7890`.
+- `UPSTREAM_PROXY` — egress proxy address on the host, shape
+  `http://<host-address>:7890` (see `.env.example`).
 
 They are documented in `.env.example` at the repository root and supplied at
 runtime through `.env`.
@@ -57,7 +57,9 @@ The gateway itself knows nothing about `UPSTREAM_PROXY`; like any Node/SQLite
 process it only honours `HTTP_PROXY` / `HTTPS_PROXY`. Keeping the host value in
 `.env` means the same repository works against any host, and only `.env` changes.
 
-The agent receives **no** proxy. It egresses directly through the host network.
+The agent receives the same proxy as `HTTP_PROXY` / `HTTPS_PROXY`, with a
+`NO_PROXY` list that keeps model traffic to `gateway`, loopback, and GitHub
+direct (see `compose/agents.yaml`).
 
 ## Persistent data
 

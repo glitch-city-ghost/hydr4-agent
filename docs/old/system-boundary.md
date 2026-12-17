@@ -58,12 +58,12 @@ Configuration on the host side (`l3rn4-nix/mihomo-config.yaml`):
 - `allow-lan: true`;
 - `bind-address: "*"` — it listens on every interface, including Docker bridges.
 
-Because of `bind-address: "*"`, any address of the host is reachable from a container. Examples on a host where `docker0` is `172.17.0.1/16`:
+Because of `bind-address: "*"`, any address of the host is reachable from a container. Examples:
 
 ```text
-http://172.17.0.1:7890          # docker0 bridge address
-http://172.19.0.1:7890          # address of another bridge
-http://host.docker.internal:7890  # Docker-provided host alias
+http://<host-address>:7890        # e.g. the docker0 bridge address
+http://<other-host-address>:7890  # address of another bridge
+http://host.docker.internal:7890  # Docker-provided host alias, where available
 ```
 
 Addresses inside the container (`127.0.0.1`, the container's own IP) do **not** reach mihomo.
@@ -71,10 +71,10 @@ Addresses inside the container (`127.0.0.1`, the container's own IP) do **not** 
 `hydr4-agent` does not pin any of these addresses. The value is chosen by the host operator and passed in `.env`:
 
 ```ini
-UPSTREAM_PROXY=http://172.17.0.1:7890
+UPSTREAM_PROXY=http://<host-address>:7890
 ```
 
-`compose/gateway.yaml` maps it to the gateway's `HTTP_PROXY` / `HTTPS_PROXY`. No other service receives the proxy: the agent keeps direct egress. `.env.example` carries an example value with a short note; it is not a requirement.
+`compose/gateway.yaml` maps it to the gateway's `HTTP_PROXY` / `HTTPS_PROXY`. No other service receives the proxy: the agent keeps direct egress. `.env.example` documents the shape with a short note; it is not a requirement.
 
 The `NO_PROXY` list is part of the gateway's own container-internal traffic and lives with the gateway settings, in `configs/gateway/freellmapi/freellmapi.env`.
 
@@ -116,6 +116,6 @@ To verify the boundary is intact:
 
 1.  `docker network inspect traefik-net` shows Traefik and the `hydr4-agent` containers.
 2.  `curl -H "Host: agent.localhost" http://127.0.0.1` resolves to the agent container.
-3.  `docker compose exec gateway curl -s -x "$UPSTREAM_PROXY" https://api.ipify.org` returns an IP address, proving egress works.
+3.  `docker compose exec -T gateway bash -c 'curl -sS -x "$HTTP_PROXY" https://api.ipify.org'` returns an IP address, proving egress works.
 4.  `docker compose exec agent ssh -T git@github.com` returns `Hi <bot-account>!` and no shell access banner.
 5.  `docker compose exec agent curl -fsS http://gateway:3001/healthz` returns `200`, proving internal DNS resolves the gateway service name.

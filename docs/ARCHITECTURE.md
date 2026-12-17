@@ -5,7 +5,7 @@
 ```text
 Windows host
 └── NixOS WSL2 (l3rn4-nix, networkingMode = mirrored)
-    ├── mihomo            native, systemd, listens on *:7890 and 172.17.0.1:9090
+    ├── mihomo            native, systemd, listens on *:7890 and <host-address>:9090
     ├── Traefik           container, ports 127.0.0.1:80 / :8080, network traefik-net
     ├── Docker network traefik-net
     │   ├── hydr4-gateway :3001           (this repo, FreeLLMAPI -> LiteLLM)
@@ -57,16 +57,11 @@ Two independent paths exist:
 - The gateway model path is direct Docker DNS (`gateway` is in `NO_PROXY`); only external HTTP(S)
   goes through mihomo.
 
-Example, on a host where `docker0` is `172.17.0.1`:
+Example on the host:
 
 ```bash
-$ ip -4 -br addr show docker0
-docker0  UP  172.17.0.1/16
-
-$ curl -sSx http://172.17.0.1:7890 https://api.ipify.org
-<exit IP>
-
-$ curl -sSx http://172.19.0.1:7890 https://api.ipify.org   # another host address, same result
+$ HOST_ADDR=$(ip -4 -br addr show docker0 | awk '{print $3}' | cut -d/ -f1)
+$ curl -sSx "http://${HOST_ADDR}:7890" https://api.ipify.org
 <exit IP>
 
 $ curl -sS https://integrate.api.nvidia.com/v1/models      # without the proxy
