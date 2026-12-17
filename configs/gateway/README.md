@@ -35,8 +35,8 @@ Any future implementation lives in its own subdirectory next to `freellmapi/`
 - `ENCRYPTION_KEY` — FreeLLMAPI database encryption key;
 - `FREELMAPI_UNIFIED_KEY` — unified API key used by the agent (exposed to the
   agent as `HYDRA_API_KEY`);
-- `UPSTREAM_PROXY` — egress proxy address on the host, e.g.
-  `http://172.17.0.1:7890`.
+- `UPSTREAM_PROXY` — egress proxy address on the host, shape
+  `http://<host-address>:7890` (see `.env.example`).
 
 They are documented in `.env.example` at the repository root and supplied at
 runtime through `.env`.
@@ -57,7 +57,9 @@ The gateway itself knows nothing about `UPSTREAM_PROXY`; like any Node/SQLite
 process it only honours `HTTP_PROXY` / `HTTPS_PROXY`. Keeping the host value in
 `.env` means the same repository works against any host, and only `.env` changes.
 
-The agent receives **no** proxy. It egresses directly through the host network.
+The agent receives the same proxy as `HTTP_PROXY` / `HTTPS_PROXY`, with a
+`NO_PROXY` list that keeps model traffic to `gateway`, loopback, and GitHub
+direct (see `compose/agents.yaml`).
 
 ## Persistent data
 
@@ -73,10 +75,9 @@ how the gateway reads its data.
 ## Compose file
 
 `compose/gateway.yaml` is intentionally limited to the generic service
-definition: image, port, networks, labels, volume, healthcheck, and resources.
+definition: image, port, network, volume, healthcheck, and resources.
 Gateway-specific runtime settings belong in this directory, not in Compose.
 
-Traefik routing is **not** declared by the labels in `compose/gateway.yaml`. The
-host runs Traefik with the file provider only, using
-`l3rn4-nix/traefik-dynamic/routes.yaml`. The labels are inert and kept for
-reference (see ADR-006).
+Host access is loopback-only: the gateway is published on `127.0.0.1:3001`.
+The project does not declare ingress or join an ingress network; named URLs and
+routing are host configuration (see ADR-015).

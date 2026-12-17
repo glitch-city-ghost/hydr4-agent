@@ -1,6 +1,6 @@
 # Agent Seam Contract
 
-**Version:** 3.1
+**Version:** 4.0
 **Status:** Active
 **Scope:** The interface every agent backend must implement.
 
@@ -47,7 +47,7 @@ built in advance with `./hydra build all`, so switching does not rebuild anythin
 |---|---|
 | Service | `agent` |
 | Container name | `hydr4-agent` |
-| Port | `4096`, bound on an interface reachable from `agent-net`, `traefik-net`, and the published host port |
+| Port | `4096`, bound on an interface reachable from `agent-net` and the published host loopback port `127.0.0.1:4096` |
 | Health endpoint | Default: `GET /global/health` answers 2xx without auth. A backend whose server cannot serve it overrides its compose healthcheck. |
 | Protocol | HTTP |
 | Lifecycle | `tini` is PID 1; the entrypoint `exec`s the backend script. Do not daemonize. |
@@ -117,27 +117,23 @@ After that:
 ```
 
 No changes are required to `hydra`, `compose.yaml`, `compose/agents.yaml`,
-`compose/gateway.yaml`, `scripts/hydra/check.sh`, or the host Traefik routes.
+`compose/gateway.yaml`, `scripts/hydra/check.sh`, or any host configuration.
 
-## 6. Host access is a debug fallback
+## 6. Host access
 
-The agent is served to the host by Traefik (`http://agent.localhost` → `hydr4-agent:4096` on
-`traefik-net`). That is the supported path.
-
-`compose/agents.yaml` also publishes the port on the host:
+The agent is published on the host loopback at `http://127.0.0.1:4096`:
 
 ```yaml
 ports:
   - "127.0.0.1:4096:4096"
 ```
 
-This loopback binding is a **debug fallback only**. It exists so that the stack can be reached
-directly at `http://127.0.0.1:4096` when Traefik is down, misconfigured, or not started, and it is
-used by the check scripts. It is not part of the contract, it is not exposed to the network, and no
-backend may depend on it.
+This loopback binding is the supported host access path and is part of the contract. It keeps the
+agent unreachable from the LAN.
 
-It is expected to be removed once container-to-container access through Traefik is the only
-supported path. See `docs/ROADMAP.md` (last item, lowest priority).
+The project does not depend on a particular ingress implementation and does not join an ingress
+network. A host that wants a named URL runs its own reverse proxy in front of the loopback port;
+that proxy and its routes are host configuration, not part of this repository.
 
 ## 7. Compliance
 
@@ -150,9 +146,9 @@ A backend is compliant if:
    cannot serve it;
 4. the process exits non-zero when the agent exits non-zero.
 
-`./hydra check` verifies the label, the container environment, HTTP reachability on port 4096, and
-that the image contains exactly the expected backend script. Log contents are not part of the
-contract.
+`./hydra check` verifies the label, the container environment, HTTP reachability on
+`127.0.0.1:4096`, and that the image contains exactly the expected backend script. Log contents are
+not part of the contract.
 
 ## 8. Backend notes
 
@@ -166,6 +162,10 @@ DSH rejects wildcard bind addresses and has no health route by design. Its backe
 restart; it is printed on the `dsh web:` line in `./hydra logs agent`. Existing browser cookies
 survive restarts because the signing key lives in `DSH_HOME` (host:
 `~/hydr4-data/agent/config/dsh`), so the token is only needed for a new browser.
+
+DSH's public URL and trusted host default to the direct loopback URL and can be overridden with
+`DSH_PUBLIC_URL` and `DSH_TRUSTED_HOST` when a host-level reverse proxy provides a different
+hostname.
 
 DSH's Web UI starts with no workspace selected. The workspace itself is the common `/workspace` bind
 mount (the same one OpenCode uses); on first launch, choose `/workspace` in the UI. The composer is

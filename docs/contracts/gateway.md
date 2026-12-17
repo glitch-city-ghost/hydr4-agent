@@ -1,6 +1,6 @@
 # Gateway Contract
 
-**Version:** 2.0
+**Version:** 3.0
 **Status:** Active
 **Scope:** The interface every model gateway must implement.
 
@@ -24,8 +24,7 @@ works against it unchanged, and any gateway that speaks OpenAI is a drop-in repl
 | Egress proxy | `UPSTREAM_PROXY` from the root `.env`, mapped to `HTTP_PROXY`/`HTTPS_PROXY` |
 
 The service name is `gateway` and the container name is `hydr4-gateway`. Clients inside Docker use
-the service name (`gateway`); the host reaches the same container through Traefik at
-`http://api.localhost`.
+the service name (`gateway`); the host reaches the same container at `http://127.0.0.1:3001`.
 
 ## 3. Outputs
 
@@ -41,14 +40,12 @@ the service name (`gateway`); the host reaches the same container through Traefi
 That is the whole contract. Provider routing, fallbacks, retry policy, and storage format are the
 gateway's business. The agent only sees the OpenAI API.
 
-## 4. Host access is a debug fallback
+## 4. Host access
 
-The gateway is served to the host by Traefik (`http://api.localhost` → `hydr4-gateway:3001` on
-`traefik-net`). That is the supported path.
+`compose/gateway.yaml` publishes the gateway on the host loopback as `127.0.0.1:3001:3001`. This
+loopback binding is the supported host access path and is part of the contract. It keeps the
+gateway unreachable from the LAN.
 
-`compose/gateway.yaml` also publishes the port on the host as `127.0.0.1:3001:3001`. This loopback
-binding is a **debug fallback only**, used by the check scripts and for reaching the gateway by hand
-when Traefik is down or misconfigured. It is not part of the contract and no client may depend on it.
-
-It is expected to be removed together with the agent port, once container-to-container access
-through Traefik is the only supported path. See `docs/ROADMAP.md` (last item, lowest priority).
+The project does not depend on a particular ingress implementation and does not join an ingress
+network. A host that wants a named URL runs its own reverse proxy in front of the loopback port;
+that proxy and its routes are host configuration, not part of this repository.
