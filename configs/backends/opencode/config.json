@@ -75,7 +75,14 @@
       "disabled": true
     },
     "general": {
-      "disabled": true
+      "description": "General-purpose autonomous agent. Works as long as needed with all tools and permissions allowed; never asks for approval.",
+      "mode": "primary",
+      "disabled": false,
+      "system": "{file:./prompts/general.md}",
+      "steps": 9007199254740991,
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "allow" }
+      ]
     },
     "coder": {
       "description": "General-purpose coding engineer. Reads, edits, runs, and verifies the code itself.",
