@@ -134,7 +134,7 @@ fi
 # --- 4. Gateway answers over HTTP --------------------------------------------
 # Any response means the port is served. 000 means no connection at all.
 # Probes /, not a vendor's health route: the endpoint has to survive the
-# gateway being replaced (FreeLLMAPI -> LiteLLM), see docs/contracts/gateway.md.
+# gateway being replaced (FreeLLMAPI -> LiteLLM), see docs/old/contracts/gateway.md.
 gw_code=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' \
     --connect-timeout 3 --max-time 5 http://127.0.0.1:3001/ 2>/dev/null || true)
 
@@ -178,7 +178,7 @@ fi
 echo
 
 if [ "$FAILED" -gt 0 ]; then
-    printf '%b%d check(s) failed.%b Run ./hydra logs, then read WTF_EVERYTHING_BROKE_DOWN_HELP.md\n' \
+    printf '%b%d check(s) failed.%b Run ./hydra logs, then read docs/old/WTF_EVERYTHING_BROKE_DOWN_HELP.md\n' \
         "$RED" "$FAILED" "$NC"
     exit 1
 fi
