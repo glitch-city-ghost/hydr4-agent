@@ -30,5 +30,5 @@ health check as './hydra check'.
 
 Available backends: ${available:-none}
 
-Something broke? WTF_EVERYTHING_BROKE_DOWN_HELP.md
+Something broke? docs/old/WTF_EVERYTHING_BROKE_DOWN_HELP.md
 EOF

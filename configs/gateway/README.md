@@ -2,11 +2,11 @@
 
 The model gateway is an interchangeable component behind an OpenAI-compatible
 API. The agent and the containers only depend on the gateway contract in
-[`docs/contracts/gateway.md`](../../docs/contracts/gateway.md), not
+[`docs/old/contracts/gateway.md`](../../docs/old/contracts/gateway.md), not
 on a concrete implementation.
 
 Current implementation: **FreeLLMAPI**. Target implementation: **LiteLLM**
-(see [`docs/ROADMAP.md`](../../docs/ROADMAP.md)).
+(see [`docs/old/ROADMAP.md`](../../docs/old/ROADMAP.md)).
 
 ## Tracked files
 

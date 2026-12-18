@@ -6,7 +6,7 @@
 # Commands live in scripts/hydra/<command>.sh; shared setup and helpers live in
 # scripts/hydra/common.sh. This file only parses the command and dispatches.
 #
-# Something broke? Read WTF_EVERYTHING_BROKE_DOWN_HELP.md
+# Something broke? Read docs/old/WTF_EVERYTHING_BROKE_DOWN_HELP.md
 
 set -euo pipefail
 

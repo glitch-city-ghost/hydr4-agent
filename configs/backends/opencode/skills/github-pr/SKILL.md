@@ -8,6 +8,7 @@ description: Create or update a GitHub pull request with gh after the work is co
 - Never merge, approve, close, reopen, or force-push a PR. The human owns merge.
 - Never touch a PR that does not belong to this branch.
 - Never run `gh api`, `gh auth token`, `env`, or `printenv`; never print a token.
+- Never write PR title or body drafts to `/tmp` or the worktree; pass the body to `gh` over stdin.
 - Never invent verification, issue numbers, screenshots, or CI results.
 - No AI/agent attribution. No reviewers, labels, assignees, or milestones unless asked.
 - Stop and report if the worktree is dirty, you are on the base branch, or the diff mixes unrelated topics.
@@ -20,14 +21,18 @@ description: Create or update a GitHub pull request with gh after the work is co
 ```bash
 gh auth status
 git status --porcelain --untracked-files=no
-git remote get-url origin
-REPO="$(gh repo view --json nameWithOwner --jq .nameWithOwner)"
-BASE="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
+REMOTE="$(git remote get-url origin)"
 BRANCH="$(git branch --show-current)"
+REPO_BASE="$(gh repo view --json nameWithOwner,defaultBranchRef \
+  --jq '[.nameWithOwner, (.defaultBranchRef.name // "")] | @tsv')"
+IFS=$'\t' read -r REPO BASE <<< "$REPO_BASE"
+REMOTE_SLUG="$(printf '%s\n' "$REMOTE" | sed -E \
+  's#^[a-z]+://[^/]+/##; s#^[^@]+@[^:]+:##; s#\.git$##; s#/$##')"
 ```
 
 Warnings from `gh auth status` are not failures. If the task names a base branch, use it. Stop if
-`BRANCH` is empty or equals `BASE`, or if `origin` is not `REPO`.
+`BRANCH` is empty or equals `BASE`, `REPO` or `BASE` is empty, `origin` does not resolve to
+`REPO`, or tracked files are modified.
 
 ## 2. Existing PR
 
@@ -93,28 +98,48 @@ Body:
 - `Closes #N` only for a known issue.
 - No secrets, `.env` contents, tokens, raw logs, customer data, empty sections, TODOs, or unchecked checklists.
 - Follow `.github/PULL_REQUEST_TEMPLATE.md` or `.github/pull_request_template.md` if present.
-- Write the title to `/tmp/pr-title` and the body to `/tmp/pr-body.md`.
+- Inject the title with `--title` and the body with `--body-file - <<'EOF'` directly in the
+  create/edit command. Quoted heredocs preserve Markdown without temp files, cleanup, or expansion.
 
 ## 5. Create or edit
 
-New PR:
+New PR — one call, no temp files:
 
 ```bash
 PR_URL="$(gh pr create \
   --repo "$REPO" \
   --base "$BASE" \
   --head "$BRANCH" \
-  --title "$(cat /tmp/pr-title)" \
-  --body-file /tmp/pr-body.md)"
+  --title 'feat(scope): imperative title' \
+  --body-file - <<'EOF'
+## Summary
+
+- <what changed and why>
+
+## Changes
+
+- `<path>`: <what changed>
+
+## Verification
+
+- `<command>`: <result>
+
+## Risk
+
+- <behavior, compatibility, deployment, or security risk; "Low" if none>
+EOF
+)"
 NUMBER="${PR_URL##*/}"
 ```
 
-Existing open PR:
+Existing open PR — same stdin pattern:
 
 ```bash
 gh pr edit "$NUMBER" --repo "$REPO" \
-  --title "$(cat /tmp/pr-title)" \
-  --body-file /tmp/pr-body.md
+  --title 'feat(scope): imperative title' \
+  --body-file - <<'EOF'
+<same body as above>
+EOF
 ```
 
 Use `--draft` only when the task says WIP, the branch is a spike, or local checks fail.

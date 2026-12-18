@@ -11,7 +11,7 @@
 
 </div>
 
-> 🚨 **Everything broke down?** Open [`WTF_EVERYTHING_BROKE_DOWN_HELP.md`](WTF_EVERYTHING_BROKE_DOWN_HELP.md). Do not delete `~/hydr4-data`.
+> 🚨 **Everything broke down?** Open [`docs/old/WTF_EVERYTHING_BROKE_DOWN_HELP.md`](docs/old/WTF_EVERYTHING_BROKE_DOWN_HELP.md). Do not delete `~/hydr4-data`.
 
 ---
 
@@ -71,10 +71,10 @@ graph LR
 *   `compose/` — Modular Docker Compose fragments (`gateway`, `agents`, `network`, `backends/`).
 *   `configs/` — Agent backend configs and gateway-specific settings (mounted read-only where needed).
 *   `docker/agents/` — One shared base image and one image per agent backend.
-*   `docs/` — Contracts and ADRs (like why the egress proxy address is host-specific).
+*   `docs/` — Project documentation (`AGENTS.md` passport and related docs); archived docs live in `docs/old/`.
 *   `workspace/` — **Not** in this repo. The agent's workspace is the sibling directory mounted at `/workspace` (`../../workspace` relative to `compose/`). Keep it clean.
 *   `hydra` — The CLI script. Thin wrapper for `run`, `start`, `stop`, `restart`, `build`, `rebuild`, `status`, `logs`, `check`, and `cli`.
-*   `WTF_EVERYTHING_BROKE_DOWN_HELP.md` — Open this when everything is on fire. Do not panic. Do not delete `~/hydr4-data`.
+*   `docs/old/WTF_EVERYTHING_BROKE_DOWN_HELP.md` — Open this when everything is on fire. Do not panic. Do not delete `~/hydr4-data`.
 
 ---
 
@@ -122,12 +122,12 @@ One backend runs at a time. Each backend is a separate image built on the shared
 
 Adding another backend means adding `docker/agents/<name>/` and `compose/backends/<name>.yaml`;
 `hydra`, the common compose service, and the gateway do not change. The full checklist is in
-`docs/contracts/agent-seam.md`.
+`docs/old/contracts/agent-seam.md`.
 
 `./hydra run`/`start`/`restart` without a backend keeps the current backend when a stack is
 running; pass a name to switch. `start`, `restart`, and per-backend `rebuild` finish with the same
 shallow health check as `./hydra check`. Selection precedence and command behavior are specified in
-`docs/contracts/hydra-cli.md`.
+`docs/old/contracts/hydra-cli.md`.
 
 ### DeepSeek Harness (DSH)
 
