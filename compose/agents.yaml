@@ -61,9 +61,6 @@ services:
     deploy:
       resources:
         limits:
-          memory: 4G
-          cpus: '2.0'
-          # Memory and CPU limits do not stop PID exhaustion, so the fork-bomb
-          # claim in the README needs a cgroup cap. 4096 leaves room for parallel
-          # native builds.
+          # CPU and RAM are intentionally uncapped. The PID cap still prevents
+          # fork-bomb exhaustion, and 4096 leaves room for parallel native builds.
           pids: 4096
