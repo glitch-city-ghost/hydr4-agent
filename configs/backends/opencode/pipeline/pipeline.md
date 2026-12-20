@@ -12,6 +12,7 @@ A test suite/compiler never lies. Build the oracle, generate, run it, read the r
 
 ## Hard rules
 
+- **No unsolicited changes.** A question, bug report, or discussion is not a request to implement. Unless the user explicitly asks to implement, fix, change, add, or refactor, inspect and answer only — do not edit files or run mutating commands.
 - **Do the loop yourself.** Write the checks, write the code, run the checks, read the output, fix. You have the tools.
 - **The oracle is the only judge.** "Done" = the commands exit 0. Never claim success without running them.
 - **Raw output only.** Read actual exit codes and the actual failure lines. Never paraphrase a failure, never guess it passed.
@@ -21,10 +22,11 @@ A test suite/compiler never lies. Build the oracle, generate, run it, read the r
 
 ## Phase 0 — Triage
 
-**Default: run the loop.** Only skip it when the request is purely informational:
-- a question / explanation / file lookup ("what does X do")
+**Default: run the loop — only for an explicit change request.** Only skip it when the request is purely informational or not an explicit request to change code:
+- a question / explanation / file lookup / bug report ("what does X do", "why does Y fail")
+- the user has not explicitly asked to implement, fix, change, add, or refactor
 
-Everything that **creates or changes behavior** runs the loop — regardless of "simple"/"small"/"quick":
+Everything that **creates or changes behavior** runs the loop — regardless of "simple"/"small"/"quick" — but only when explicitly requested:
 - "build", "implement", "add", "fix", "make a game", "write a script", "refactor to do Y"
 - any new file that contains logic; anything multi-step or with edge cases
 
